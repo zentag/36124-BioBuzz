@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.groups.Groups.repeat;
 import static com.pedropathing.ivy.groups.Groups.sequential;
@@ -65,7 +66,7 @@ public class Drivetrain {
                         .until(() -> field.isPathClear(straightPath(follower.pose(), target))),
                 lazy(() -> {
                     Path finalPath = straightPath(follower.pose(), target);
-                    if (!field.isPathClear(finalPath)) return Command.NOOP;
+                    if (!field.isPathClear(finalPath)) return instant(() -> {});
                     return follow(follower, finalPath);
                 })
         );
@@ -84,7 +85,9 @@ public class Drivetrain {
         Pose nearestPoint = null;
         double nearestDistance = Double.MAX_VALUE;
 
-        for (Pose point : field.safePoints) {
+        for (Pose safePoint : field.safePoints) {
+            // turn toward the destination's heading on the way, instead of the safe point's own heading
+            Pose point = safePoint.withHeading(target.heading());
             double fromRobot = Math.hypot(point.x() - here.x(), point.y() - here.y());
             if (fromRobot < 3) continue;
 
@@ -103,7 +106,7 @@ public class Drivetrain {
         }
 
         if (bestPath == null && nearestPoint != null) bestPath = straightPath(here, nearestPoint);
-        if (bestPath == null) return Command.NOOP;
+        if (bestPath == null) return instant(() -> {});
         return follow(follower, bestPath);
     }
 

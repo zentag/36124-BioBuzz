@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.race;
@@ -45,7 +46,7 @@ public class Robot {
     AWAY_FROM_FLOWER
   }
 
-  public HiveTippedUp placeToShoot = HiveTippedUp.TOWARDS_FLOWER;
+  public HiveTippedUp placeToShoot = HiveTippedUp.AWAY_FROM_FLOWER;
 
   public Robot(Telemetry telemetry, HardwareMap hardwareMap, RobotSide robotSide) {
     Scheduler.reset();
@@ -65,8 +66,6 @@ public class Robot {
     vision = new Vision(hardwareMap, telemetry, drivetrain, robotSide);
     lights = new Lights(hardwareMap);
 
-    updateHiveDirection();
-
     /*
      * Tell the driver that initialization is complete.
      */
@@ -77,10 +76,11 @@ public class Robot {
     drivetrain.update();
     if (intake.shouldCountPollen) intake.checkForPollen();
     lights.update(intake.pollenInRobot > 3);
-    intake.reportColors();
+    // TODO: use apriltags!
   }
 
   public Command intakeOnePollen() {
+    if (!Vision.INTAKE_CAM_ENABLED) return instant(() -> {});
     double previousPollenInRobot = intake.pollenInRobot;
     return sequential(
         rotateUntilPollenDetected(),

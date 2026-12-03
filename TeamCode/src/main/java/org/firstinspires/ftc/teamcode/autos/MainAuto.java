@@ -5,14 +5,18 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
+import org.firstinspires.ftc.teamcode.subsystems.Vision;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
+import com.pedropathing.utils.Angle;
 
 import com.pedropathing.ivy.Scheduler;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.conditional;
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.repeat;
@@ -27,6 +31,9 @@ public class MainAuto extends OpMode {
     private Pose garden;
     private Pose hiveFlowerApproach;
     private Pose sideFlowerApproach;
+    private Pose park;
+    private Pose shootingNearFlower;
+    private Pose shootingOppositeFlower;
 
     ArrayList<IntakeLocation> availableIntakeLocations = new ArrayList<>();
 
@@ -49,21 +56,33 @@ public class MainAuto extends OpMode {
 
     private PoseFactory p = PoseFactory.degrees();
 
+    private boolean shouldShoot;
+    private boolean doneIntaking = false;
+
     @Override
     public void init() {
         // all poses are written for blue. red's side of the field is blue's turned 180 degrees
         // around the center, so rotate every pose (position and heading) for red
         if (robotSide == Robot.RobotSide.RED) p = p.mirrorAroundPoint(70.75, 70.75);
 
-        startPose = p.of(58, 8, -90);
+        hiveFlowerApproach = p.of(94.75,20,270);
+        sideFlowerApproach = p.of(121.5,94.75,0);
+        garden = p.of(133,133,90);
+        shootingNearFlower = p.of(82,8,270);
+        shootingOppositeFlower = p.of(84,133.5,90);
 
         switch (startPosition) {
             case NEAR_FLOWER:
                 availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
+                startPose = shootingNearFlower;
+                park = p.of(131,26,0);
                 break;
             case OPPOSITE_FLOWER:
                 availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
                 availableIntakeLocations.add(IntakeLocation.GARDEN);
+                startPose = shootingOppositeFlower;
+                park = p.of(131,46,0);
+                break;
         }
 
 
@@ -78,23 +97,31 @@ public class MainAuto extends OpMode {
         HIVE
     }
 
-    private Command intakeFromFlower(Flower location) {
-        double directionToDrive = robotSide == Robot.RobotSide.BLUE ? 1 : -1;
-        Pose current = robot.drivetrain.getPose();
-        Pose poseToAdd = new Pose(0,0,0);
-        double DISTANCE_TO_FLOWER = 4;
+    // approach is where driveToPoint leaves the robot, so the short move in starts from there
+    private Command intakeFromFlower(Flower location, Pose approach) {
+        double DISTANCE_TO_FLOWER = 8;
+        double moveX = 0;
+        double moveY = 0;
         switch (location){
             case HIVE:
-                poseToAdd = p.of(0,-DISTANCE_TO_FLOWER,0);
+                moveY = -DISTANCE_TO_FLOWER;
                 break;
             case SIDE:
-                poseToAdd = p.of(DISTANCE_TO_FLOWER,0,0);
+                moveX = DISTANCE_TO_FLOWER;
                 break;
         }
+        // the move is a direction, not a spot on the field, so turning it 180 degrees for red just
+        // flips its sign. the heading isn't changed
+        if (robotSide == Robot.RobotSide.RED) {
+            moveX = -moveX;
+            moveY = -moveY;
+        }
+        Pose atFlower = approach.plus(new Pose(moveX, moveY, 0));
         return sequential(
-                robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(current,current.plus(poseToAdd))),
-                robot.intake.intakeCommand(() -> 1)
+                // TODO: put this back robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
+                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach,atFlower)),
+                race(robot.intake.intakeCommand(() -> 1),waitMs(2000)),
+                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower,approach))
         );
     }
 
@@ -110,11 +137,11 @@ public class MainAuto extends OpMode {
             Command proposedActionOnceAtLocation;
             switch (location) {
                 case HIVE_FLOWER:
-                    proposedActionOnceAtLocation = intakeFromFlower(Flower.HIVE);
+                    proposedActionOnceAtLocation = intakeFromFlower(Flower.HIVE, hiveFlowerApproach);
                     target = hiveFlowerApproach;
                     break;
                 case SIDE_FLOWER:
-                    proposedActionOnceAtLocation = intakeFromFlower(Flower.SIDE);
+                    proposedActionOnceAtLocation = intakeFromFlower(Flower.SIDE, sideFlowerApproach);
                     target = sideFlowerApproach;
                     break;
                 case GARDEN:
@@ -133,9 +160,16 @@ public class MainAuto extends OpMode {
             }
         }
         if (bestTarget == null || actionOnceAtLocation == null ) {
+            // no intake locations left. without the intake cam there's nothing else to try,
+            // so stop the shoot/intake loop and go park
+            if (!Vision.INTAKE_CAM_ENABLED) {
+                doneIntaking = true;
+                return instant(() -> {});
+            }
             return repeat(robot.intakeOnePollen(), 5).until(() -> robot.intake.pollenInRobot > 3);
         }
         availableIntakeLocations.remove(bestLocationIndex);
+        shouldShoot = true;
         return sequential(
                 robot.drivetrain.driveToPoint(bestTarget),
                 actionOnceAtLocation
@@ -143,35 +177,50 @@ public class MainAuto extends OpMode {
     }
 
     public Command autoShoot() {
-        Pose shootingLocation = new Pose(0,0,0);
+        Pose shootingLocation;
         switch(robot.placeToShoot){
             case TOWARDS_FLOWER:
-                shootingLocation = p.of(82,8,90);
+                shootingLocation = shootingNearFlower;
                 break;
             case AWAY_FROM_FLOWER:
-                shootingLocation = p.of(84,133.5,270);
+                shootingLocation = shootingOppositeFlower;
+                break;
+            default:
+                shootingLocation = new Pose(0,0,0);
                 break;
         }
+        shouldShoot = false;
         return sequential(
-                robot.drivetrain.driveToPoint(shootingLocation),
-                robot.launcher.launchCommand()
+                conditional(() -> isAt(shootingLocation),instant(() -> {}),robot.drivetrain.driveToPoint(shootingLocation)),
+                // TODO: change to avoid overpossession. this race shouldn't be needed when cam works.
+                race(robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),waitMs(3000))
         );
     }
 
 
+    // == only checks whether two variables are the same object, so compare the actual numbers.
+    // the heading has to match too, or the robot would skip turning to face the right way
+    private boolean isAt(Pose target) {
+        Pose here = robot.drivetrain.getPose();
+        double headingError = Math.abs(Angle.normalizeSigned(target.heading() - here.heading()));
+        return here.distance(target) < 1 && headingError < Math.toRadians(5);
+    }
+
     public Command autoPark() {
-        return Command.NOOP;
+        return robot.drivetrain.driveToPoint(park);
     }
 
     @Override
     public void start() {
+        // TODO: use hive direction to determine
+        shouldShoot = true;
         Command shootOrIntake = repeat(
-                conditional(() -> robot.intake.pollenInRobot > 3, autoShoot(), intakePollen()),
+                conditional(() -> shouldShoot, lazy(this::autoShoot), lazy(this::intakePollen)),
                 10
         );
         // TODO: park condition and parking
         schedule(sequential(
-                shootOrIntake.until(() -> false),
+                shootOrIntake.until(() -> doneIntaking),
                 autoPark()
         ));
 

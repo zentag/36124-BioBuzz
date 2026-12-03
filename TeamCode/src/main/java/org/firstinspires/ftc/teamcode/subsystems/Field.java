@@ -70,14 +70,16 @@ public class Field {
 
         int samples = 50;
         for (int i = 0; i <= samples; i++) {
+            // the start and end are known good spots (like the shooting position against the wall,
+            // right next to a flower), so only check walls and obstacles in the middle of the path
+            boolean nearEnds = i < samples / 5 || i > samples - samples / 5;
+            if (nearEnds) continue;
+
             Pose pose = path.get(i / (double) samples);
             float x = (float) pose.x();
             float y = (float) pose.y();
 
-            // the start and end are known good spots (like the shooting position against the wall),
-            // so only check the walls in the middle of the path
-            boolean nearEnds = i < samples / 5 || i > samples - samples / 5;
-            if (!nearEnds && !fullUsableField.contains(x, y)) return false;
+            if (!fullUsableField.contains(x, y)) return false;
 
             for (RectF r : obstacles) {
                 if (r.contains(x, y)) return false;

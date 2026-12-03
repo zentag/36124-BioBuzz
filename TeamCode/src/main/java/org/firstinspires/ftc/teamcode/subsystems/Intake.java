@@ -22,17 +22,6 @@ public class Intake {
     private final DcMotor motor;
     private final DistanceSensor intakeSensorLeft;
     private final DistanceSensor intakeSensorRight;
-    private final ColorRangeSensor intakeColorLeft;
-    private final ColorRangeSensor intakeColorRight;
-
-    // pollen yellow is matched by hue (the "which color" part of HSV), which stays about the same
-    // no matter how close or bright the pollen is. pure yellow is 60. tune these from telemetry
-    public static final float YELLOW_MIN_HUE = 40;
-    public static final float YELLOW_MAX_HUE = 90;
-    // below this saturation the reading is grey/white (nothing in front of the sensor), not yellow
-    public static final float YELLOW_MIN_SATURATION = 0.4F;
-    // boosts the raw readings so dim colors still give a usable hue
-    public static final float COLOR_SENSOR_GAIN = 4;
 
     public boolean shouldCountPollen = true;
     public int pollenInRobot = 0;
@@ -47,10 +36,6 @@ public class Intake {
         motor = hardwareMap.get(DcMotor.class, "intake");
         intakeSensorLeft = hardwareMap.get(DistanceSensor.class, "intake_sensor_left");
         intakeSensorRight = hardwareMap.get(DistanceSensor.class, "intake_sensor_right");
-        intakeColorLeft = hardwareMap.get(ColorRangeSensor.class,"intake_color_left");
-        intakeColorRight = hardwareMap.get(ColorRangeSensor.class,"intake_color_right");
-        intakeColorLeft.setGain(COLOR_SENSOR_GAIN);
-        intakeColorRight.setGain(COLOR_SENSOR_GAIN);
 
         /*
          * Setting zeroPowerBehavior to BRAKE enables a "brake mode". This causes the motor to
@@ -64,33 +49,11 @@ public class Intake {
         motor.setPower(power);
     }
 
-    public void reportColors() {
-        float[] leftHsv = readHsv(intakeColorLeft);
-        float[] rightHsv = readHsv(intakeColorRight);
-        telemetry.addData("left color", "hue %.0f  sat %.2f  yellow? %b", leftHsv[0], leftHsv[1], isPollenYellow(leftHsv));
-        telemetry.addData("right color", "hue %.0f  sat %.2f  yellow? %b", rightHsv[0], rightHsv[1], isPollenYellow(rightHsv));
-    }
-
-    // the sensor's current color as {hue 0-360, saturation 0-1, value 0-1}
-    private float[] readHsv(ColorRangeSensor sensor) {
-        float[] hsv = new float[3];
-        android.graphics.Color.colorToHSV(sensor.getNormalizedColors().toColor(), hsv);
-        return hsv;
-    }
-
-    private boolean isPollenYellow(float[] hsv) {
-        return hsv[0] >= YELLOW_MIN_HUE && hsv[0] <= YELLOW_MAX_HUE && hsv[1] >= YELLOW_MIN_SATURATION;
-    }
-
-    public boolean isPollenYellow(ColorRangeSensor sensor) {
-        return isPollenYellow(readHsv(sensor));
-    }
-
     public void checkForPollen() {
         if (motor.getPowerFloat()) return;
 
-        double NEAR_CM = 14;
-        double EMPTY_CM = 22;
+        double NEAR_CM = 7;
+        double EMPTY_CM = 20;
 
         double left = intakeSensorLeft.getDistance(DistanceUnit.CM);
         double right = intakeSensorRight.getDistance(DistanceUnit.CM);

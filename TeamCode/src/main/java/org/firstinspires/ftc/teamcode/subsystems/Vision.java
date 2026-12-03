@@ -8,6 +8,10 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot;
 
 public class Vision {
+  // the pollen hunting camera isn't on the robot right now. while this is false the camera isn't
+  // looked up in the hardware map and nothing tries to use it
+  public static final boolean INTAKE_CAM_ENABLED = false;
+
   private final Telemetry telemetry;
   private final Drivetrain drivetrain;
   private final Robot.RobotSide robotSide;
@@ -23,13 +27,14 @@ public class Vision {
     this.telemetry = telemetry;
     this.drivetrain = drivetrain;
     this.robotSide = robotSide;
-    intakeCam = hardwareMap.get(HuskyLens.class, "intake_cam");
+    intakeCam = INTAKE_CAM_ENABLED ? hardwareMap.get(HuskyLens.class, "intake_cam") : null;
     tagCam = hardwareMap.get(HuskyLens.class, "tag_cam");
     hopperCam = hardwareMap.get(HuskyLens.class, "hopper_cam");
     tagCam.selectAlgorithm(HuskyLens.Algorithm.TAG_RECOGNITION);
   }
 
   public OptionalDouble getBiggestPollenDirection() {
+    if (!INTAKE_CAM_ENABLED) return OptionalDouble.empty();
     HuskyLens.Block[] blocks = intakeCam.blocks();
     if (blocks.length == 0) return OptionalDouble.empty();
     int bestScore = 0;
@@ -64,11 +69,12 @@ public class Vision {
 
   public boolean isHopperEmpty() {
     int LOOP_ITERATIONS = 3;
-    for (int i = 0; i > LOOP_ITERATIONS; i++) {
+    for (int i = 0; i < LOOP_ITERATIONS; i++) {
       HuskyLens.Block[] blocks = hopperCam.blocks();
       if (blocks.length != 0) return false;
     }
-    return true;
+    // TODO: change back to true
+    return false;
   }
   // AprilTag IDs on each CELL of the HIVEs (competition manual section 9.9, figure 9-17)
   private static final int RED_FAR_FIRST_TAG = 30; // 30-33
