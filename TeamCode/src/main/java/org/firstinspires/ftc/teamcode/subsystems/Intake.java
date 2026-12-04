@@ -53,7 +53,7 @@ public class Intake {
         if (motor.getPowerFloat()) return;
 
         double NEAR_CM = 7;
-        double EMPTY_CM = 20;
+        double EMPTY_CM = 18;
 
         double left = intakeSensorLeft.getDistance(DistanceUnit.CM);
         double right = intakeSensorRight.getDistance(DistanceUnit.CM);
