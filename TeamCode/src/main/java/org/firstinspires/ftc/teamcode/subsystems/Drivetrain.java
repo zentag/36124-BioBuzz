@@ -16,7 +16,10 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import com.pedropathing.utils.Angle;
+
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.function.DoubleSupplier;
@@ -26,9 +29,20 @@ public class Drivetrain {
     private final Telemetry telemetry;
     private final Field field;
 
-    public Drivetrain(HardwareMap hardwareMap, Telemetry telemetry, Field field) {
+    // the field heading blue's drivers are looking along from their station, in Pedro degrees.
+    // pushing the stick forward drives this way. red's drivers stand on the opposite side, so
+    // theirs is turned 180. TODO: check on the field. drive forward: if the robot goes sideways
+    // or toward you, change this by 90 or 180
+    public static final double BLUE_DRIVER_FORWARD_DEGREES = 90;
+    private final double driverForwardHeading;
+
+    public Drivetrain(HardwareMap hardwareMap, Telemetry telemetry, Field field, Robot.RobotSide robotSide) {
         this.telemetry = telemetry;
         this.field = field;
+        double driverForwardDegrees = robotSide == Robot.RobotSide.RED
+                ? BLUE_DRIVER_FORWARD_DEGREES + 180
+                : BLUE_DRIVER_FORWARD_DEGREES;
+        driverForwardHeading = Angle.normalize(Math.toRadians(driverForwardDegrees));
         follower = Constants.create(hardwareMap);
     }
 
@@ -40,16 +54,19 @@ public class Drivetrain {
         return follower;
     }
 
+    // tells the robot it's facing straight away from the drivers, so stick forward drives the way
+    // it's pointing. the x and y position are kept
     public void resetHeading() {
-        follower.setPose(follower.pose().withHeading(0));
+        follower.setPose(follower.pose().withHeading(driverForwardHeading));
         follower.manual(0, 0, 0);
     }
 
     public void driveFieldCentric(double forward, double strafe, double omega) {
-        // Pedro Pathing driving
+        // Pedro Pathing driving. the heading is measured from the drivers' forward direction
+        // instead of the field's 0, so the stick matches what the drivers see from their station
         DrivePowers powers = ManualDrive.fieldCentric(
                 forward, strafe, omega,
-                follower.pose().heading()
+                follower.pose().heading() - driverForwardHeading
         );
 
         ManualDrive.driveOrHold(follower, powers);
