@@ -15,9 +15,13 @@ public class Field {
     public static final float FLOWER_SIZE = 6;
     public static final float ROBOT_DIAGONAL = 26;
     public static final float OBSTACLE_CLEARANCE = ROBOT_DIAGONAL / 2;
+    // smaller clearance for the start and end of a path, where the robot is at a spot we chose on
+    // purpose and is usually squared up to it, so its corners don't stick out as far
+    public static final float NEAR_END_CLEARANCE = 8;
 
     public Pose[] safePoints;
     public RectF[] obstacles;
+    public RectF[] nearEndObstacles;
 
     private static RectF square(float centerX, float centerY, float size) {
         float half = size / 2;
@@ -46,7 +50,7 @@ public class Field {
         float wallOffset = FLOWER_SIZE / 2;   // flower center is half a flower away from its wall
         float twoTiles = EDGE_TILE + TILE;    // the seam two tiles from the wall: 46.75
 
-        obstacles = new RectF[]{
+        RectF[] actualObstacles = new RectF[]{
                 // middle of the field (RectF wants left, top, right, bottom with top < bottom)
                 new RectF(42.75F, 51.25F, 98.75F, 90.25F),
 
@@ -58,9 +62,18 @@ public class Field {
         };
 
         // grow every obstacle so the robot's corners can't clip it (a negative inset grows the rectangle)
-        for (RectF obstacle : obstacles) {
-            obstacle.inset(-OBSTACLE_CLEARANCE, -OBSTACLE_CLEARANCE);
+        obstacles = grow(actualObstacles, OBSTACLE_CLEARANCE);
+        nearEndObstacles = grow(actualObstacles, NEAR_END_CLEARANCE);
+    }
+
+    // copies of the rectangles, each grown by the clearance on every side
+    private static RectF[] grow(RectF[] rectangles, float clearance) {
+        RectF[] grown = new RectF[rectangles.length];
+        for (int i = 0; i < rectangles.length; i++) {
+            grown[i] = new RectF(rectangles[i]);
+            grown[i].inset(-clearance, -clearance);
         }
+        return grown;
     }
 
     public boolean isPathClear(Path path) {
@@ -70,18 +83,16 @@ public class Field {
 
         int samples = 50;
         for (int i = 0; i <= samples; i++) {
-            // the start and end are known good spots (like the shooting position against the wall,
-            // right next to a flower), so only check walls and obstacles in the middle of the path
-            boolean nearEnds = i < samples / 5 || i > samples - samples / 5;
-            if (nearEnds) continue;
-
             Pose pose = path.get(i / (double) samples);
             float x = (float) pose.x();
             float y = (float) pose.y();
 
-            if (!fullUsableField.contains(x, y)) return false;
+            // the start and end are known good spots (like the shooting position against the wall,
+            // right next to a flower), so near them skip the walls and use the tighter obstacles
+            boolean nearEnds = i < samples / 5 || i > samples - samples / 5;
+            if (!nearEnds && !fullUsableField.contains(x, y)) return false;
 
-            for (RectF r : obstacles) {
+            for (RectF r : nearEnds ? nearEndObstacles : obstacles) {
                 if (r.contains(x, y)) return false;
             }
         }
