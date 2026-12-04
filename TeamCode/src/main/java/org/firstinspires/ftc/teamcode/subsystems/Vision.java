@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.hardware.dfrobot.HuskyLens;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -19,6 +20,37 @@ public class Vision {
   private final HuskyLens tagCam;
   private final HuskyLens hopperCam;
 
+  // each camera read is a slow I2C call, and the HuskyLens only makes a new frame about every
+  // 33 ms anyway. calls closer together than this get the last result instead of a new read
+  public static final long CACHE_MS = 50;
+
+  // the latest read from one camera and when it happened
+  private static class CachedBlocks {
+    private final HuskyLens camera;
+    private final ElapsedTime age = new ElapsedTime();
+    private HuskyLens.Block[] blocks = null;
+
+    CachedBlocks(HuskyLens camera) {
+      this.camera = camera;
+    }
+
+    // fresh: read the camera no matter how recent the last read was
+    HuskyLens.Block[] get(boolean fresh) {
+      if (fresh || blocks == null || age.milliseconds() >= CACHE_MS) {
+        blocks = camera.blocks();
+        age.reset();
+      }
+      return blocks;
+    }
+  }
+
+  private final CachedBlocks intakeBlocks;
+  private final CachedBlocks tagBlocks;
+
+  private boolean cachedHopperEmpty = false;
+  private boolean hopperChecked = false;
+  private final ElapsedTime hopperAge = new ElapsedTime();
+
   public Vision(
       HardwareMap hardwareMap,
       Telemetry telemetry,
@@ -31,11 +63,13 @@ public class Vision {
     tagCam = hardwareMap.get(HuskyLens.class, "tag_cam");
     hopperCam = hardwareMap.get(HuskyLens.class, "hopper_cam");
     tagCam.selectAlgorithm(HuskyLens.Algorithm.TAG_RECOGNITION);
+    intakeBlocks = INTAKE_CAM_ENABLED ? new CachedBlocks(intakeCam) : null;
+    tagBlocks = new CachedBlocks(tagCam);
   }
 
   public OptionalDouble getBiggestPollenDirection() {
     if (!INTAKE_CAM_ENABLED) return OptionalDouble.empty();
-    HuskyLens.Block[] blocks = intakeCam.blocks();
+    HuskyLens.Block[] blocks = intakeBlocks.get(false);
     if (blocks.length == 0) return OptionalDouble.empty();
     int bestScore = 0;
     HuskyLens.Block primaryBlock = blocks[0];
@@ -67,13 +101,23 @@ public class Vision {
     return OptionalDouble.of(thetaRadians + drivetrain.getPose().heading());
   }
 
+  // the whole answer is cached, not each read: its 3 reads in a row stay real reads, but the
+  // launcher asking every loop (and again when it ends) only checks the camera every CACHE_MS
   public boolean isHopperEmpty() {
+    if (hopperChecked && hopperAge.milliseconds() < CACHE_MS) return cachedHopperEmpty;
+
+    cachedHopperEmpty = true;
     int LOOP_ITERATIONS = 3;
     for (int i = 0; i < LOOP_ITERATIONS; i++) {
       HuskyLens.Block[] blocks = hopperCam.blocks();
-      if (blocks.length != 0) return false;
+      if (blocks.length != 0) {
+        cachedHopperEmpty = false;
+        break;
+      }
     }
-    return true;
+    hopperChecked = true;
+    hopperAge.reset();
+    return cachedHopperEmpty;
   }
   // AprilTag IDs on each CELL of the HIVEs (competition manual section 9.9, figure 9-17)
   private static final int RED_FAR_FIRST_TAG = 30; // 30-33
@@ -103,7 +147,7 @@ public class Vision {
 
   // everything the tag cam sees right now, before any filtering. for debugging
   public HuskyLens.Block[] getTagBlocks() {
-    return tagCam.blocks();
+    return tagBlocks.get(false);
   }
 
   public static int learnedIdToTagId(int learnedId) {
@@ -151,7 +195,9 @@ public class Vision {
         }
       }
 
-      Optional<Robot.HiveTippedUp> reading = getHiveDirection();
+      // fresh: each of these reads has to be a new frame, or the vote would just count the same
+      // frame several times
+      Optional<Robot.HiveTippedUp> reading = getHiveDirection(true);
       if (!reading.isPresent()) continue;
       if (reading.get() == Robot.HiveTippedUp.TOWARDS_FLOWER) {
         towardsFlower++;
@@ -174,6 +220,11 @@ public class Vision {
   }
 
   public Optional<Robot.HiveTippedUp> getHiveDirection() {
+    return getHiveDirection(false);
+  }
+
+  // fresh: skip the cache and read the camera now
+  private Optional<Robot.HiveTippedUp> getHiveDirection(boolean fresh) {
     int farFirstTag = robotSide == Robot.RobotSide.RED ? RED_FAR_FIRST_TAG : BLUE_FAR_FIRST_TAG;
     int audienceFirstTag =
         robotSide == Robot.RobotSide.RED ? RED_AUDIENCE_FIRST_TAG : BLUE_AUDIENCE_FIRST_TAG;
@@ -182,7 +233,7 @@ public class Vision {
     // use the biggest of our HIVE's tags since it's the closest and gives the best distance
     HuskyLens.Block bestBlock = null;
     boolean bestIsFarCell = false;
-    HuskyLens.Block[] blocks = tagCam.blocks();
+    HuskyLens.Block[] blocks = tagBlocks.get(fresh);
     lastTagsSeen = blocks.length;
     lastOurTagsSeen = 0;
     for (HuskyLens.Block block : blocks) {
