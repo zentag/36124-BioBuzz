@@ -20,6 +20,7 @@ import static com.pedropathing.ivy.commands.Commands.conditional;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.groups.Groups.deadline;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.repeat;
 import static com.pedropathing.ivy.groups.Groups.sequential;
@@ -67,6 +68,8 @@ public class MainAuto extends OpMode {
     // whatever auto is doing gets cut off this long before the end so the robot can drive to park.
     // raise it if the robot doesn't reach the park pose in time from far away
     public static final double PARK_SECONDS = 3;
+    // longest one shot can take, even if the hopper cam still sees pollen
+    public static final double MAX_SHOOT_MS = 4000;
     private final ElapsedTime autoTimer = new ElapsedTime();
 
     private boolean timeToPark() {
@@ -133,10 +136,17 @@ public class MainAuto extends OpMode {
         Pose atFlower = approach.plus(new Pose(moveX, moveY, 0));
         return sequential(
                 robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
-                race(robot.intake.intakeCommand(() -> 1), waitMs(2000)),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
-                robot.flowerArm.setState(FlowerArm.State.STOWED)
+                // deadline, not parallel: parallel waits for every command to finish, and the intake
+                // command never finishes on its own, so the auto got stuck here. deadline ends when
+                // the drive in / wait / drive out finishes and stops the intake then
+                deadline(
+                        sequential(robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
+                                waitMs(2000),
+                                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
+                                robot.flowerArm.setState(FlowerArm.State.STOWED)
+                        ),
+                        robot.intake.intakeCommand(() -> 1)
+                )
         );
     }
 
@@ -220,7 +230,10 @@ public class MainAuto extends OpMode {
                         // the after-shot check is only on this branch: the switched-to shot runs
                         // its own, and running both flipped placeToShoot twice per shot
                         sequential(
-                                robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),
+                                // MAX_SHOOT_MS caps the shot: if the hopper cam never reports empty,
+                                // the first shot would otherwise run until parking and the auto
+                                // would never get to the flowers
+                                race(robot.launcher.launchCommand(), waitMs(MAX_SHOOT_MS)),
                                 instant(() -> {
                                     Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
                                     if (result.isPresent()) {
@@ -273,7 +286,6 @@ public class MainAuto extends OpMode {
     @Override
     public void start() {
         robot.start();
-        // TODO: use hive direction to determine
         shouldShoot = true;
         Command shootOrIntake = repeat(
                 conditional(() -> shouldShoot, lazy(() -> autoShoot(true)), lazy(this::intakePollen)),

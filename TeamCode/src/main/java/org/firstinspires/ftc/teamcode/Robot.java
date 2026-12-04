@@ -62,9 +62,9 @@ public class Robot {
     field = new Field(robotSide);
     drivetrain = new Drivetrain(hardwareMap, telemetry, field, robotSide);
     intake = new Intake(hardwareMap, telemetry);
-    launcher = new Launcher(hardwareMap, telemetry, intake);
     flowerArm = new FlowerArm(hardwareMap);
     vision = new Vision(hardwareMap, telemetry, drivetrain, robotSide);
+    launcher = new Launcher(hardwareMap, telemetry, intake, vision);
     lights = new Lights(hardwareMap);
 
     /*

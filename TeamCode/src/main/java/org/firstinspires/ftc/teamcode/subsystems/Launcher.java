@@ -15,6 +15,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 public class Launcher {
     private final Telemetry telemetry;
     private final Intake intake;
+    private final Vision vision;
 
     private final DcMotorEx launcher;
     private final CRServo windmillServo;
@@ -29,12 +30,13 @@ public class Launcher {
      * in the launch() function to only run the windmill servo when the motor is spinning fast
      * enough to make a successful throw.
      */
-    public final int LAUNCHER_TARGET_VELOCITY = 1250;
-    public final int LAUNCHER_MIN_VELOCITY = 1200;
+    public final int LAUNCHER_TARGET_VELOCITY = 1225;
+    public final int LAUNCHER_MIN_VELOCITY = 1175;
 
-    public Launcher(HardwareMap hardwareMap, Telemetry telemetry, Intake intake) {
+    public Launcher(HardwareMap hardwareMap, Telemetry telemetry, Intake intake, Vision vision) {
         this.telemetry = telemetry;
         this.intake = intake;
+        this.vision = vision;
 
         launcher = hardwareMap.get(DcMotorEx.class, "launcher");
         windmillServo = hardwareMap.get(CRServo.class, "windmill");
@@ -90,13 +92,16 @@ public class Launcher {
         }
         telemetry.addData("servo power", windmillServo.getPower());
     }
-// TODO: make this finish at some point
     public Command launchCommand() {
         return Command.build().setExecute(this::launch).setEnd((c) -> {
                     windmillServo.setPower(0);
                     intake.setPower(0);
                     launcher.setVelocity(0);
-                }).requiring(this, intake)
+                    // shooting empties the robot, but nothing else lowers the count. checked once
+                    // here at the end rather than every loop, since each hopper cam check is slow
+                    if (vision.isHopperEmpty()) intake.pollenInRobot = 0;
+                }).setDone(vision::isHopperEmpty)
+                .requiring(this, intake)
                 .setPriority(10);
     }
 }
