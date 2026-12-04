@@ -1,8 +1,11 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import static com.pedropathing.ivy.commands.Commands.conditional;
+import static com.pedropathing.ivy.groups.Groups.loop;
 import static com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE;
 
 import com.pedropathing.ivy.Command;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -65,6 +68,40 @@ public class Launcher {
         return launcher.getPower() != 0;
     }
 
+    // a pollen going through the launcher slows the wheel for a moment. a drop this far below
+    // the target speed counts as a shot. tune from the "launcher velo" telemetry during real shots
+    public static double SHOT_DROP_TICKS = 100;
+    // feeding this long without a shot counts as a jam
+    public static double JAM_TIMEOUT_MS = 1000;
+    // how long to run backwards to clear a jam, and how fast the launcher wheel goes
+    public static double UNJAM_MS = 400;
+    public static double UNJAM_VELOCITY = 600;
+
+    // ready to count the next shot once the wheel is back up to speed
+    private boolean shotDetectorArmed = false;
+    // the wheel has reached speed at least once since this shooting step started, so the jam
+    // timer is running. spin-up time doesn't count toward a jam
+    private boolean feeding = false;
+    private boolean jammed = false;
+    private final ElapsedTime sinceLastShot = new ElapsedTime();
+    private final ElapsedTime unjamTimer = new ElapsedTime();
+    public int shotsDetected = 0;
+
+    // true on the loop a shot is detected
+    private boolean detectShot(double velocity) {
+        if (!shotDetectorArmed) {
+            if (velocity >= LAUNCHER_MIN_VELOCITY) shotDetectorArmed = true;
+            return false;
+        }
+        if (velocity < LAUNCHER_TARGET_VELOCITY - SHOT_DROP_TICKS) {
+            // count it once, then wait for the wheel to recover before counting another
+            shotDetectorArmed = false;
+            shotsDetected++;
+            return true;
+        }
+        return false;
+    }
+
     void launch() {
         /*
          * Calling gamepad1.right_bumper returns a boolean which will be true if the bumper is
@@ -92,16 +129,58 @@ public class Launcher {
         }
         telemetry.addData("servo power", windmillServo.getPower());
     }
-    public Command launchCommand() {
-        return Command.build().setExecute(this::launch).setEnd((c) -> {
+
+    // shoots normally. ends when it decides the launcher is jammed
+    private Command shootCommand() {
+        return Command.build().setStart(() -> {
+                    shotDetectorArmed = false;
+                    feeding = false;
+                    jammed = false;
+                }).setExecute(() -> {
+                    launch();
+                    double velocity = launcher.getVelocity();
+                    if (detectShot(velocity)) sinceLastShot.reset();
+                    // start the jam timer the first time the wheel is up to speed
+                    if (!feeding && velocity >= LAUNCHER_MIN_VELOCITY) {
+                        feeding = true;
+                        sinceLastShot.reset();
+                    }
+                    if (feeding && sinceLastShot.milliseconds() > JAM_TIMEOUT_MS) jammed = true;
+                    telemetry.addData("shots detected", shotsDetected);
+                }).setDone(() -> jammed)
+                .setEnd((c) -> {
                     windmillServo.setPower(0);
                     intake.setPower(0);
                     launcher.setVelocity(0);
                     // shooting empties the robot, but nothing else lowers the count. checked once
                     // here at the end rather than every loop, since each hopper cam check is slow
                     if (vision.isHopperEmpty()) intake.pollenInRobot = 0;
-                }).setDone(vision::isHopperEmpty)
-                .requiring(this, intake)
+                })
+                .requiring(this, intake);
+    }
+
+    // runs the launcher and windmill backwards for UNJAM_MS to push the stuck pollen back out
+    private Command unjamCommand() {
+        return Command.build().setStart(() -> {
+                    unjamTimer.reset();
+                    launcher.setVelocity(-UNJAM_VELOCITY);
+                    windmillServo.setPower(-1);
+                    telemetry.addData("launcher", "unjamming");
+                }).setDone(() -> unjamTimer.milliseconds() >= UNJAM_MS)
+                .setEnd((c) -> {
+                    jammed = false;
+                    windmillServo.setPower(0);
+                    launcher.setVelocity(0);
+                })
+                .requiring(this, intake);
+    }
+
+    // shoots until a jam is detected, unjams, then goes back to shooting, over and over. it never
+    // ends on its own: it stops when the hopper is empty, or when whatever started it stops it
+    // (the bumper being released in teleop, the time limit in auto)
+    public Command launchCommand() {
+        return loop(conditional(() -> jammed, unjamCommand(), shootCommand()))
+                .until(vision::isHopperEmpty)
                 .setPriority(10);
     }
 }

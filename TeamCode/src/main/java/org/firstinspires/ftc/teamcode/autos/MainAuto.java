@@ -67,9 +67,7 @@ public class MainAuto extends OpMode {
     public static final double AUTO_SECONDS = 30;
     // whatever auto is doing gets cut off this long before the end so the robot can drive to park.
     // raise it if the robot doesn't reach the park pose in time from far away
-    public static final double PARK_SECONDS = 3;
-    // longest one shot can take, even if the hopper cam still sees pollen
-    public static final double MAX_SHOOT_MS = 4000;
+    public static final double PARK_SECONDS = 3.5;
     private final ElapsedTime autoTimer = new ElapsedTime();
 
     private boolean timeToPark() {
@@ -230,10 +228,7 @@ public class MainAuto extends OpMode {
                         // the after-shot check is only on this branch: the switched-to shot runs
                         // its own, and running both flipped placeToShoot twice per shot
                         sequential(
-                                // MAX_SHOOT_MS caps the shot: if the hopper cam never reports empty,
-                                // the first shot would otherwise run until parking and the auto
-                                // would never get to the flowers
-                                race(robot.launcher.launchCommand(), waitMs(MAX_SHOOT_MS)),
+                                robot.launcher.launchCommand(),
                                 instant(() -> {
                                     Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
                                     if (result.isPresent()) {

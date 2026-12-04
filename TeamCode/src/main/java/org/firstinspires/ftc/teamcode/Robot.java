@@ -103,6 +103,7 @@ public class Robot {
     lights.update(intake.pollenInRobot > 3, launcher.isShooting(), isEndgame());
     telemetry.addData("pollen count: ",intake.pollenInRobot);
     telemetry.addData("hive tipped: ", placeToShoot);
+    vision.reportHopperTelemetry();
   }
 
   public Command intakeOnePollen() {

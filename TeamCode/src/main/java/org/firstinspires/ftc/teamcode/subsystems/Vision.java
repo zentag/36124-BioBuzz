@@ -50,6 +50,12 @@ public class Vision {
   private boolean cachedHopperEmpty = false;
   private boolean hopperChecked = false;
   private final ElapsedTime hopperAge = new ElapsedTime();
+  private String lastHopperReport = "not checked yet";
+
+  // what the last real hopper cam read found. cheap to show every loop, since it doesn't read
+  public void reportHopperTelemetry() {
+    telemetry.addData("hopper cam", "%s, %.0f ms ago", lastHopperReport, hopperAge.milliseconds());
+  }
 
   public Vision(
       HardwareMap hardwareMap,
@@ -108,8 +114,12 @@ public class Vision {
 
     cachedHopperEmpty = true;
     int LOOP_ITERATIONS = 3;
+    int readsDone = 0;
+    int blocksSeen = 0;
     for (int i = 0; i < LOOP_ITERATIONS; i++) {
       HuskyLens.Block[] blocks = hopperCam.blocks();
+      readsDone++;
+      blocksSeen = blocks.length;
       if (blocks.length != 0) {
         cachedHopperEmpty = false;
         break;
@@ -117,6 +127,8 @@ public class Vision {
     }
     hopperChecked = true;
     hopperAge.reset();
+    lastHopperReport = String.format("%s  (%d blocks on read %d of %d)",
+        cachedHopperEmpty ? "EMPTY" : "has pollen", blocksSeen, readsDone, LOOP_ITERATIONS);
     return cachedHopperEmpty;
   }
   // AprilTag IDs on each CELL of the HIVEs (competition manual section 9.9, figure 9-17)
