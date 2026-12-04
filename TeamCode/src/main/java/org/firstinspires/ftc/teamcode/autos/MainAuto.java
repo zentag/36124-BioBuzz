@@ -79,23 +79,23 @@ public class MainAuto extends OpMode {
         // around the center, so rotate every pose (position and heading) for red
         if (robotSide == Robot.RobotSide.RED) p = p.mirrorAroundPoint(70.75, 70.75);
 
-        hiveFlowerApproach = p.of(94.75,20,270);
-        sideFlowerApproach = p.of(121.5,94.75,0);
-        garden = p.of(133,133,90);
-        shootingNearFlower = p.of(82,8,270);
-        shootingOppositeFlower = p.of(84,133.5,90);
+        hiveFlowerApproach = p.of(94.75, 20, 270);
+        sideFlowerApproach = p.of(121.5, 94.75, 0);
+        garden = p.of(133, 133, 90);
+        shootingNearFlower = p.of(82, 8, 270);
+        shootingOppositeFlower = p.of(84, 133.5, 90);
 
         switch (startPosition) {
             case NEAR_FLOWER:
                 availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
                 startPose = shootingNearFlower;
-                park = p.of(131,26,0);
+                park = p.of(131, 26, 0);
                 break;
             case OPPOSITE_FLOWER:
                 availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
                 availableIntakeLocations.add(IntakeLocation.GARDEN);
                 startPose = shootingOppositeFlower;
-                park = p.of(131,46,0);
+                park = p.of(131, 46, 0);
                 break;
         }
 
@@ -116,7 +116,7 @@ public class MainAuto extends OpMode {
         double DISTANCE_TO_FLOWER = 8;
         double moveX = 0;
         double moveY = 0;
-        switch (location){
+        switch (location) {
             case HIVE:
                 moveY = -DISTANCE_TO_FLOWER;
                 break;
@@ -132,10 +132,11 @@ public class MainAuto extends OpMode {
         }
         Pose atFlower = approach.plus(new Pose(moveX, moveY, 0));
         return sequential(
-                // TODO: put this back robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach,atFlower)),
-                race(robot.intake.intakeCommand(() -> 1),waitMs(2000)),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower,approach))
+                robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
+                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
+                race(robot.intake.intakeCommand(() -> 1), waitMs(2000)),
+                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
+                robot.flowerArm.setState(FlowerArm.State.STOWED)
         );
     }
 
@@ -173,12 +174,13 @@ public class MainAuto extends OpMode {
                 bestLocationIndex = i;
             }
         }
-        if (bestTarget == null || actionOnceAtLocation == null ) {
+        if (bestTarget == null || actionOnceAtLocation == null) {
             // no intake locations left. without the intake cam there's nothing else to try,
             // so stop the shoot/intake loop and go park
             if (!Vision.INTAKE_CAM_ENABLED) {
                 doneIntaking = true;
-                return instant(() -> {});
+                return instant(() -> {
+                });
             }
             // lazy so each try is built fresh and counts pollen from its own start. repeat reuses
             // the same command, so without it every try after the first would compare to the count
@@ -192,12 +194,13 @@ public class MainAuto extends OpMode {
                 actionOnceAtLocation
         );
     }
+
     // allowSwitch: whether this shot may drive to the other shooting spot if the HIVE seems to have
     // tipped. the switched-to shot passes false, so if neither spot can see the tags the robot
     // shoots at the second one instead of driving back and forth all auto
     public Command autoShoot(boolean allowSwitch) {
         Pose shootingLocation;
-        switch(robot.placeToShoot){
+        switch (robot.placeToShoot) {
             case TOWARDS_FLOWER:
                 shootingLocation = shootingNearFlower;
                 break;
@@ -205,12 +208,13 @@ public class MainAuto extends OpMode {
                 shootingLocation = shootingOppositeFlower;
                 break;
             default:
-                shootingLocation = new Pose(0,0,0);
+                shootingLocation = new Pose(0, 0, 0);
                 break;
         }
         shouldShoot = false;
         return sequential(
-                conditional(() -> isAt(shootingLocation),instant(() -> {}),robot.drivetrain.driveToPoint(shootingLocation)),
+                conditional(() -> isAt(shootingLocation), instant(() -> {
+                }), robot.drivetrain.driveToPoint(shootingLocation)),
                 conditional(() -> allowSwitch && hiveChangedDirections(),
                         goToOtherShootLocation(),
                         // the after-shot check is only on this branch: the switched-to shot runs
@@ -219,7 +223,7 @@ public class MainAuto extends OpMode {
                                 robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),
                                 instant(() -> {
                                     Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
-                                    if(result.isPresent()){
+                                    if (result.isPresent()) {
                                         robot.placeToShoot = result.get();
                                     } else {
                                         changePlaceToShoot();
@@ -227,9 +231,10 @@ public class MainAuto extends OpMode {
                                 })))
         );
     }
+
     // if the camera can't confirm a direction, our HIVE's tags aren't visible from this spot, which
     // means the HIVE tipped away from it. so anything but a confirmed same direction is a change
-    private boolean hiveChangedDirections(){
+    private boolean hiveChangedDirections() {
         Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
         return !(result.isPresent() && result.get() == robot.placeToShoot);
     }
@@ -237,20 +242,20 @@ public class MainAuto extends OpMode {
     // autoShoot is wrapped in lazy so it's only built if this step actually runs. building it
     // straight away made autoShoot build goToOtherShootLocation, which built autoShoot, forever,
     // until the Control Hub ran out of memory and restarted
-    private Command goToOtherShootLocation(){
+    private Command goToOtherShootLocation() {
         return sequential(instant(this::changePlaceToShoot), lazy(() -> autoShoot(false)));
     }
-        private void changePlaceToShoot(){
-                switch (robot.placeToShoot){
-                    case TOWARDS_FLOWER:
-                        robot.placeToShoot = Robot.HiveTippedUp.AWAY_FROM_FLOWER;
-                        break;
-                    case AWAY_FROM_FLOWER:
-                        robot.placeToShoot = Robot.HiveTippedUp.TOWARDS_FLOWER;
-                        break;
-                }
-        }
 
+    private void changePlaceToShoot() {
+        switch (robot.placeToShoot) {
+            case TOWARDS_FLOWER:
+                robot.placeToShoot = Robot.HiveTippedUp.AWAY_FROM_FLOWER;
+                break;
+            case AWAY_FROM_FLOWER:
+                robot.placeToShoot = Robot.HiveTippedUp.TOWARDS_FLOWER;
+                break;
+        }
+    }
 
 
     // == only checks whether two variables are the same object, so compare the actual numbers.
