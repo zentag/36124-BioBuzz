@@ -110,6 +110,47 @@ public class Vision {
     return learnedId + LEARNED_ID_TO_TAG_ID;
   }
 
+  // how many times getConfirmedHiveDirection reads the camera, and how far apart. the HuskyLens
+  // only updates about every 33 ms, so reads closer together would just see the same frame
+  private static final int CONFIRM_READS = 5;
+  private static final long CONFIRM_READ_SPACING_MS = 40;
+
+  // reads the HIVE direction several times and returns it only if most reads agree, so one bad
+  // frame can't flip the answer. empty if no tags were seen or the reads disagree.
+  // blocks for about CONFIRM_READS * CONFIRM_READ_SPACING_MS (200 ms), so call it while the robot
+  // is stopped (init_loop, or right before a shot), not every loop
+  public Optional<Robot.HiveTippedUp> getConfirmedHiveDirection() {
+    int towardsFlower = 0;
+    int awayFromFlower = 0;
+
+    for (int i = 0; i < CONFIRM_READS; i++) {
+      if (i > 0) {
+        try {
+          Thread.sleep(CONFIRM_READ_SPACING_MS);
+        } catch (InterruptedException e) {
+          // the OpMode is stopping: give up and keep whatever was decided before
+          Thread.currentThread().interrupt();
+          return Optional.empty();
+        }
+      }
+
+      Optional<Robot.HiveTippedUp> reading = getHiveDirection();
+      if (!reading.isPresent()) continue;
+      if (reading.get() == Robot.HiveTippedUp.TOWARDS_FLOWER) {
+        towardsFlower++;
+      } else {
+        awayFromFlower++;
+      }
+    }
+
+    // a majority of all the reads, not just of the ones that saw a tag
+    int needed = CONFIRM_READS / 2 + 1;
+    telemetry.addData("hive confirm", "towards %d  away %d  (need %d)", towardsFlower, awayFromFlower, needed);
+    if (towardsFlower >= needed) return Optional.of(Robot.HiveTippedUp.TOWARDS_FLOWER);
+    if (awayFromFlower >= needed) return Optional.of(Robot.HiveTippedUp.AWAY_FROM_FLOWER);
+    return Optional.empty();
+  }
+
   public Optional<Robot.HiveTippedUp> getHiveDirection() {
     int farFirstTag = robotSide == Robot.RobotSide.RED ? RED_FAR_FIRST_TAG : BLUE_FAR_FIRST_TAG;
     int audienceFirstTag =

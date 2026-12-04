@@ -101,7 +101,8 @@ public class Robot {
     drivetrain.update();
     if (intake.shouldCountPollen) intake.checkForPollen();
     lights.update(intake.pollenInRobot > 3, launcher.isShooting(), isEndgame());
-    // TODO: use apriltags!
+    telemetry.addData("pollen count: ",intake.pollenInRobot);
+    telemetry.addData("hive tipped: ", placeToShoot);
   }
 
   public Command intakeOnePollen() {

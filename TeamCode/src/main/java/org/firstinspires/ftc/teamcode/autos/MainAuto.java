@@ -24,6 +24,7 @@ import static com.pedropathing.ivy.groups.Groups.repeat;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import java.util.ArrayList;
+import java.util.Optional;
 
 
 public class MainAuto extends OpMode {
@@ -176,7 +177,6 @@ public class MainAuto extends OpMode {
                 actionOnceAtLocation
         );
     }
-
     public Command autoShoot() {
         Pose shootingLocation;
         switch(robot.placeToShoot){
@@ -193,9 +193,35 @@ public class MainAuto extends OpMode {
         shouldShoot = false;
         return sequential(
                 conditional(() -> isAt(shootingLocation),instant(() -> {}),robot.drivetrain.driveToPoint(shootingLocation)),
-                robot.launcher.launchCommand().until(robot.vision::isHopperEmpty)
+                conditional(() -> !hiveChangedDirections(), robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),goToOtherShootLocation()),
+                instant(() -> {
+                    Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
+                    if(result.isPresent()){
+                        robot.placeToShoot = result.get();
+                    } else {
+                        changePlaceToShoot();
+                    }
+                })
         );
     }
+    private boolean hiveChangedDirections(){
+        Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
+                    return !(result.isPresent() && result.get() == robot.placeToShoot);
+        }
+        private Command goToOtherShootLocation(){
+        return sequential(instant(this::changePlaceToShoot), autoShoot());
+        }
+        private void changePlaceToShoot(){
+                switch (robot.placeToShoot){
+                    case TOWARDS_FLOWER:
+                        robot.placeToShoot = Robot.HiveTippedUp.AWAY_FROM_FLOWER;
+                        break;
+                    case AWAY_FROM_FLOWER:
+                        robot.placeToShoot = Robot.HiveTippedUp.TOWARDS_FLOWER;
+                        break;
+                }
+        }
+
 
 
     // == only checks whether two variables are the same object, so compare the actual numbers.
