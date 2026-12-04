@@ -37,10 +37,12 @@ public class FlowerArm {
         leftArmServo.setDirection(Servo.Direction.REVERSE);
     }
 
+    public double deployedPos = 0.3;
+
     public Command setState(State state) {
         return Command.build().setStart(() -> {
             double position = 0;
-            if (state == State.DEPLOYED) position = 0.3;
+            if (state == State.DEPLOYED) position = deployedPos;
 
             // unknown start: allow time for the longest possible move
             double distance = Double.isNaN(lastPosition) ? 1 : Math.abs(position - lastPosition);
