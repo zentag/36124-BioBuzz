@@ -240,6 +240,15 @@ public class MainAuto extends OpMode {
     private Command goToOtherShootLocation(){
         return sequential(instant(this::changePlaceToShoot), lazy(() -> autoShoot(false)));
     }
+        return !(result.isPresent() && result.get() == robot.placeToShoot);
+    }
+
+    // autoShoot is wrapped in lazy so it's only built if this step actually runs. building it
+    // straight away made autoShoot build goToOtherShootLocation, which built autoShoot, forever,
+    // until the Control Hub ran out of memory and restarted
+    private Command goToOtherShootLocation(){
+        return sequential(instant(this::changePlaceToShoot), lazy(this::autoShoot));
+    }
         private void changePlaceToShoot(){
                 switch (robot.placeToShoot){
                     case TOWARDS_FLOWER:
