@@ -193,8 +193,7 @@ public class MainAuto extends OpMode {
         shouldShoot = false;
         return sequential(
                 conditional(() -> isAt(shootingLocation),instant(() -> {}),robot.drivetrain.driveToPoint(shootingLocation)),
-                // TODO: change to avoid overpossession. this race shouldn't be needed when cam works.
-                race(robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),waitMs(3000))
+                robot.launcher.launchCommand().until(robot.vision::isHopperEmpty)
         );
     }
 

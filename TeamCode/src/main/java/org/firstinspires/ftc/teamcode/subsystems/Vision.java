@@ -73,8 +73,7 @@ public class Vision {
       HuskyLens.Block[] blocks = hopperCam.blocks();
       if (blocks.length != 0) return false;
     }
-    // TODO: change back to true
-    return false;
+    return true;
   }
   // AprilTag IDs on each CELL of the HIVEs (competition manual section 9.9, figure 9-17)
   private static final int RED_FAR_FIRST_TAG = 30; // 30-33
