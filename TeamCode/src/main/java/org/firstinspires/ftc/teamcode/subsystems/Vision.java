@@ -99,7 +99,7 @@ public class Vision {
 
   // TODO: check on the field. the field is the same after a 180 degree turn, so if blue's far
   //  CELL is the one towards its flower then red's audience CELL is the one towards red's flower
-  private static final boolean BLUE_FAR_CELL_IS_TOWARDS_FLOWER = true;
+  private static final boolean BLUE_FAR_CELL_IS_TOWARDS_FLOWER = false;
 
   // everything the tag cam sees right now, before any filtering. for debugging
   public HuskyLens.Block[] getTagBlocks() {
