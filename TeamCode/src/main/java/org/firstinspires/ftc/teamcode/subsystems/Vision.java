@@ -115,6 +115,23 @@ public class Vision {
   private static final int CONFIRM_READS = 5;
   private static final long CONFIRM_READ_SPACING_MS = 40;
 
+  // the latest tag cam results, kept so they can be shown every loop. telemetry added inside a
+  // command only shows for one loop, which is too short to read on the Driver Hub
+  private int lastTagsSeen = 0;
+  private int lastOurTagsSeen = 0;
+  private int lastConfirmTowards = 0;
+  private int lastConfirmAway = 0;
+  private String lastConfirmResult = "not checked yet";
+  private int confirmChecks = 0;
+
+  // shows the latest results without reading the camera again, so it's cheap to call every loop
+  public void reportTagTelemetry() {
+    telemetry.addData("tag cam last read", "%d tags seen, %d of ours", lastTagsSeen, lastOurTagsSeen);
+    telemetry.addData("tag cam last confirm", "%d of %d reads saw ours (towards %d, away %d): %s",
+        lastConfirmTowards + lastConfirmAway, CONFIRM_READS, lastConfirmTowards, lastConfirmAway, lastConfirmResult);
+    telemetry.addData("tag cam confirms run", confirmChecks);
+  }
+
   // reads the HIVE direction several times and returns it only if most reads agree, so one bad
   // frame can't flip the answer. empty if no tags were seen or the reads disagree.
   // blocks for about CONFIRM_READS * CONFIRM_READ_SPACING_MS (200 ms), so call it while the robot
@@ -145,10 +162,15 @@ public class Vision {
 
     // a majority of all the reads, not just of the ones that saw a tag
     int needed = CONFIRM_READS / 2 + 1;
-    telemetry.addData("hive confirm", "towards %d  away %d  (need %d)", towardsFlower, awayFromFlower, needed);
-    if (towardsFlower >= needed) return Optional.of(Robot.HiveTippedUp.TOWARDS_FLOWER);
-    if (awayFromFlower >= needed) return Optional.of(Robot.HiveTippedUp.AWAY_FROM_FLOWER);
-    return Optional.empty();
+    Optional<Robot.HiveTippedUp> result = Optional.empty();
+    if (towardsFlower >= needed) result = Optional.of(Robot.HiveTippedUp.TOWARDS_FLOWER);
+    if (awayFromFlower >= needed) result = Optional.of(Robot.HiveTippedUp.AWAY_FROM_FLOWER);
+
+    lastConfirmTowards = towardsFlower;
+    lastConfirmAway = awayFromFlower;
+    lastConfirmResult = result.isPresent() ? result.get().toString() : "not confirmed";
+    confirmChecks++;
+    return result;
   }
 
   public Optional<Robot.HiveTippedUp> getHiveDirection() {
@@ -160,11 +182,15 @@ public class Vision {
     // use the biggest of our HIVE's tags since it's the closest and gives the best distance
     HuskyLens.Block bestBlock = null;
     boolean bestIsFarCell = false;
-    for (HuskyLens.Block block : tagCam.blocks()) {
+    HuskyLens.Block[] blocks = tagCam.blocks();
+    lastTagsSeen = blocks.length;
+    lastOurTagsSeen = 0;
+    for (HuskyLens.Block block : blocks) {
       int tagId = block.id + LEARNED_ID_TO_TAG_ID;
       boolean isFarCell = tagId >= farFirstTag && tagId < farFirstTag + 4;
       boolean isAudienceCell = tagId >= audienceFirstTag && tagId < audienceFirstTag + 4;
       if (!isFarCell && !isAudienceCell) continue;
+      lastOurTagsSeen++;
       if (bestBlock == null || block.width > bestBlock.width) {
         bestBlock = block;
         bestIsFarCell = isFarCell;
