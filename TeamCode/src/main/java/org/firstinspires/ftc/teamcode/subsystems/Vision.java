@@ -150,6 +150,7 @@ public class Vision {
             : Robot.HiveTippedUp.AWAY_FROM_FLOWER;
 
     telemetry.addData("hive tag", bestBlock.id + LEARNED_ID_TO_TAG_ID);
+    telemetry.addData("hive tag width px", bestBlock.width);
     telemetry.addData("hive tag distance", distanceInches);
     telemetry.addData("hive tag height", tagHeightInches);
     telemetry.addData("hive tipped up", direction);
