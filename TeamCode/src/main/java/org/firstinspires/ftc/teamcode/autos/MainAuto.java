@@ -168,7 +168,10 @@ public class MainAuto extends OpMode {
                 doneIntaking = true;
                 return instant(() -> {});
             }
-            return repeat(robot.intakeOnePollen(), 5).until(() -> robot.intake.pollenInRobot > 3);
+            // lazy so each try is built fresh and counts pollen from its own start. repeat reuses
+            // the same command, so without it every try after the first would compare to the count
+            // from before the first try and stop right away
+            return repeat(lazy(robot::intakeOnePollen), 5).until(() -> robot.intake.pollenInRobot > 3);
         }
         availableIntakeLocations.remove(bestLocationIndex);
         shouldShoot = true;
@@ -204,13 +207,19 @@ public class MainAuto extends OpMode {
                 })
         );
     }
+    // if the camera can't confirm a direction, our HIVE's tags aren't visible from this spot, which
+    // means the HIVE tipped away from it. so anything but a confirmed same direction is a change
     private boolean hiveChangedDirections(){
         Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
-                    return !(result.isPresent() && result.get() == robot.placeToShoot);
-        }
-        private Command goToOtherShootLocation(){
-        return sequential(instant(this::changePlaceToShoot), autoShoot());
-        }
+        return !(result.isPresent() && result.get() == robot.placeToShoot);
+    }
+
+    // autoShoot is wrapped in lazy so it's only built if this step actually runs. building it
+    // straight away made autoShoot build goToOtherShootLocation, which built autoShoot, forever,
+    // until the Control Hub ran out of memory and restarted
+    private Command goToOtherShootLocation(){
+        return sequential(instant(this::changePlaceToShoot), lazy(this::autoShoot));
+    }
         private void changePlaceToShoot(){
                 switch (robot.placeToShoot){
                     case TOWARDS_FLOWER:
