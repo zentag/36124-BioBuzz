@@ -18,6 +18,8 @@ public class Field {
     // smaller clearance for the start and end of a path, where the robot is at a spot we chose on
     // purpose and is usually squared up to it, so its corners don't stick out as far
     public static final float NEAR_END_CLEARANCE = 8;
+    // how far from each end of a path, in inches, the smaller clearance and no wall check apply
+    public static final double NEAR_END_DISTANCE = 16;
 
     public Pose[] safePoints;
     public RectF[] obstacles;
@@ -82,14 +84,28 @@ public class Field {
         fullUsableField.inset(OBSTACLE_CLEARANCE, OBSTACLE_CLEARANCE);
 
         int samples = 50;
+        Pose[] poses = new Pose[samples + 1];
         for (int i = 0; i <= samples; i++) {
-            Pose pose = path.get(i / (double) samples);
-            float x = (float) pose.x();
-            float y = (float) pose.y();
+            poses[i] = path.get(i / (double) samples);
+        }
+
+        // how far along the path each sample is, in inches, so "near the ends" is a fixed distance
+        // instead of a fraction of the path. a fraction made short paths into the shooting spot
+        // check its tight middle against the big obstacles, which blocked every way in
+        double[] distanceAlong = new double[samples + 1];
+        for (int i = 1; i <= samples; i++) {
+            distanceAlong[i] = distanceAlong[i - 1] + poses[i].distance(poses[i - 1]);
+        }
+        double pathLength = distanceAlong[samples];
+
+        for (int i = 0; i <= samples; i++) {
+            float x = (float) poses[i].x();
+            float y = (float) poses[i].y();
 
             // the start and end are known good spots (like the shooting position against the wall,
             // right next to a flower), so near them skip the walls and use the tighter obstacles
-            boolean nearEnds = i < samples / 5 || i > samples - samples / 5;
+            boolean nearEnds = distanceAlong[i] < NEAR_END_DISTANCE
+                    || pathLength - distanceAlong[i] < NEAR_END_DISTANCE;
             if (!nearEnds && !fullUsableField.contains(x, y)) return false;
 
             for (RectF r : nearEnds ? nearEndObstacles : obstacles) {

@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.autos; // This should match the file loca
 
 import com.pedropathing.ivy.Command;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
@@ -60,6 +61,17 @@ public class MainAuto extends OpMode {
 
     private boolean shouldShoot;
     private boolean doneIntaking = false;
+
+    // TODO: check AUTO_SECONDS against this season's game manual
+    public static final double AUTO_SECONDS = 30;
+    // whatever auto is doing gets cut off this long before the end so the robot can drive to park.
+    // raise it if the robot doesn't reach the park pose in time from far away
+    public static final double PARK_SECONDS = 3;
+    private final ElapsedTime autoTimer = new ElapsedTime();
+
+    private boolean timeToPark() {
+        return autoTimer.seconds() >= AUTO_SECONDS - PARK_SECONDS;
+    }
 
     @Override
     public void init() {
@@ -168,7 +180,10 @@ public class MainAuto extends OpMode {
                 doneIntaking = true;
                 return instant(() -> {});
             }
-            return repeat(robot.intakeOnePollen(), 5).until(() -> robot.intake.pollenInRobot > 3);
+            // lazy so each try is built fresh and counts pollen from its own start. repeat reuses
+            // the same command, so without it every try after the first would compare to the count
+            // from before the first try and stop right away
+            return repeat(lazy(robot::intakeOnePollen), 5).until(() -> robot.intake.pollenInRobot > 3);
         }
         availableIntakeLocations.remove(bestLocationIndex);
         shouldShoot = true;
@@ -177,7 +192,10 @@ public class MainAuto extends OpMode {
                 actionOnceAtLocation
         );
     }
-    public Command autoShoot() {
+    // allowSwitch: whether this shot may drive to the other shooting spot if the HIVE seems to have
+    // tipped. the switched-to shot passes false, so if neither spot can see the tags the robot
+    // shoots at the second one instead of driving back and forth all auto
+    public Command autoShoot(boolean allowSwitch) {
         Pose shootingLocation;
         switch(robot.placeToShoot){
             case TOWARDS_FLOWER:
@@ -193,24 +211,35 @@ public class MainAuto extends OpMode {
         shouldShoot = false;
         return sequential(
                 conditional(() -> isAt(shootingLocation),instant(() -> {}),robot.drivetrain.driveToPoint(shootingLocation)),
-                conditional(() -> !hiveChangedDirections(), robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),goToOtherShootLocation()),
-                instant(() -> {
-                    Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
-                    if(result.isPresent()){
-                        robot.placeToShoot = result.get();
-                    } else {
-                        changePlaceToShoot();
-                    }
-                })
+                conditional(() -> allowSwitch && hiveChangedDirections(),
+                        goToOtherShootLocation(),
+                        // the after-shot check is only on this branch: the switched-to shot runs
+                        // its own, and running both flipped placeToShoot twice per shot
+                        sequential(
+                                robot.launcher.launchCommand().until(robot.vision::isHopperEmpty),
+                                instant(() -> {
+                                    Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
+                                    if(result.isPresent()){
+                                        robot.placeToShoot = result.get();
+                                    } else {
+                                        changePlaceToShoot();
+                                    }
+                                })))
         );
     }
+    // if the camera can't confirm a direction, our HIVE's tags aren't visible from this spot, which
+    // means the HIVE tipped away from it. so anything but a confirmed same direction is a change
     private boolean hiveChangedDirections(){
         Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
-                    return !(result.isPresent() && result.get() == robot.placeToShoot);
-        }
-        private Command goToOtherShootLocation(){
-        return sequential(instant(this::changePlaceToShoot), autoShoot());
-        }
+        return !(result.isPresent() && result.get() == robot.placeToShoot);
+    }
+
+    // autoShoot is wrapped in lazy so it's only built if this step actually runs. building it
+    // straight away made autoShoot build goToOtherShootLocation, which built autoShoot, forever,
+    // until the Control Hub ran out of memory and restarted
+    private Command goToOtherShootLocation(){
+        return sequential(instant(this::changePlaceToShoot), lazy(() -> autoShoot(false)));
+    }
         private void changePlaceToShoot(){
                 switch (robot.placeToShoot){
                     case TOWARDS_FLOWER:
@@ -242,12 +271,14 @@ public class MainAuto extends OpMode {
         // TODO: use hive direction to determine
         shouldShoot = true;
         Command shootOrIntake = repeat(
-                conditional(() -> shouldShoot, lazy(this::autoShoot), lazy(this::intakePollen)),
+                conditional(() -> shouldShoot, lazy(() -> autoShoot(true)), lazy(this::intakePollen)),
                 10
         );
-        // TODO: park condition and parking
+        autoTimer.reset();
+        // park when there's nothing left to intake, or with PARK_SECONDS left, whichever comes
+        // first. until() interrupts a shot or path partway, and their end blocks stop the motors
         schedule(sequential(
-                shootOrIntake.until(() -> doneIntaking),
+                shootOrIntake.until(() -> doneIntaking || timeToPark()),
                 autoPark()
         ));
 

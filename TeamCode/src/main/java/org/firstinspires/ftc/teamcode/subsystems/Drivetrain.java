@@ -149,9 +149,10 @@ public class Drivetrain {
                 .setPriority(5);
     }
 
-    public Command driveInDirectionCommand(double direction) {
+    // the direction is read every loop, so it can be set by an earlier step of the same sequence
+    public Command driveInDirectionCommand(DoubleSupplier direction) {
         return Command.build().setExecute(() -> {
-                    driveInDirection(direction);
+                    driveInDirection(direction.getAsDouble());
                 }).setEnd((c) -> follower.manual(0, 0, 0))
                 .requiring(follower)
                 .setPriority(10);

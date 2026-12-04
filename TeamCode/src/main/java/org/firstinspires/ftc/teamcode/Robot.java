@@ -112,7 +112,9 @@ public class Robot {
         rotateUntilPollenDetected(),
         race(
             parallel(
-                    drivetrain.driveInDirectionCommand(targetDirection),
+                    // () -> so it uses the direction rotateUntilPollenDetected just found,
+                    // not the one left over from last time
+                    drivetrain.driveInDirectionCommand(() -> targetDirection),
                     intake.intakeCommand(() -> 1))
                 .until(() -> intake.pollenInRobot > previousPollenInRobot)
                 .then(race(intake.intakeCommand(() -> 1), waitMs(500))),
