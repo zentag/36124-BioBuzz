@@ -19,7 +19,7 @@ public class TestTeleop extends MainTeleop{
             robot.flowerArm.deployedPos += .05;
         }
         if(gamepad1.dpadLeftWasPressed()){
-            robot.flowerArm.deployedPos -= .05;
+            robot.flowerArm.deployedPos -= .01;
         }
 
 

@@ -37,7 +37,7 @@ public class FlowerArm {
         leftArmServo.setDirection(Servo.Direction.REVERSE);
     }
 
-    public double deployedPos = 0.3;
+    public double deployedPos = 0.46;
 
     public Command setState(State state) {
         return Command.build().setStart(() -> {
