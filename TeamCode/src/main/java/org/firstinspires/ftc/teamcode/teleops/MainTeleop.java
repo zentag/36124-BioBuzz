@@ -32,6 +32,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
+import org.firstinspires.ftc.teamcode.util.AutoEndState;
 
 
 /*
@@ -62,7 +63,36 @@ public class MainTeleop extends OpMode {
      */
     @Override
     public void init() {
-        robot = new Robot(telemetry, hardwareMap, robotSide);
+        // pick up where auto left off. nothing saved recently means no auto ran first (practice),
+        // so assume the robot was set down facing away from the drivers
+        AutoEndState autoEndState = AutoEndState.load();
+
+        // the auto that just ran knows which alliance we're on, so it wins over which teleop was picked
+        Robot.RobotSide side = robotSide;
+        if (autoEndState != null && autoEndState.getRobotSide() != null) {
+            side = autoEndState.getRobotSide();
+            if (side != robotSide) {
+                telemetry.addData("WARNING", "picked %s teleop but auto ran as %s. using %s", robotSide, side, side);
+            }
+        }
+
+        robot = new Robot(telemetry, hardwareMap, side);
+
+        if (autoEndState != null) {
+            robot.drivetrain.setPose(autoEndState.getPose());
+            robot.intake.pollenInRobot = autoEndState.getPollenInRobot();
+            if (autoEndState.getArmPosition() != null) {
+                robot.flowerArm.setKnownPosition(autoEndState.getArmPosition());
+            }
+            if (autoEndState.getPlaceToShoot() != null) {
+                robot.placeToShoot = autoEndState.getPlaceToShoot();
+            }
+            telemetry.addData("start pose", "from auto: %s", autoEndState.getPose());
+            telemetry.addData("pollen from auto", autoEndState.getPollenInRobot());
+        } else {
+            robot.drivetrain.resetHeading();
+            telemetry.addData("start pose", "no recent auto, facing away from drivers");
+        }
     }
 
     /*
@@ -77,6 +107,7 @@ public class MainTeleop extends OpMode {
      */
     @Override
     public void start() {
+        robot.start();
         // these low priority commands will be run whenever nothing of higher priority is running
         schedule(robot.drivetrain.driveFieldCentricCommand(() -> -gamepad1.left_stick_y,
                 () -> -gamepad1.left_stick_x,
@@ -139,6 +170,7 @@ public class MainTeleop extends OpMode {
      */
     @Override
     public void stop() {
+        robot.end();
     }
 
 

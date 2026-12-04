@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.Vision;
+import org.firstinspires.ftc.teamcode.util.AutoEndState;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
@@ -212,6 +213,7 @@ public class MainAuto extends OpMode {
 
     @Override
     public void start() {
+        robot.start();
         // TODO: use hive direction to determine
         shouldShoot = true;
         Command shootOrIntake = repeat(
@@ -230,5 +232,11 @@ public class MainAuto extends OpMode {
     public void loop() {
         Scheduler.execute();
         robot.loop();
+    }
+
+    // runs when auto ends, whether the timer ran out or someone pressed stop
+    @Override
+    public void stop() {
+        new AutoEndState(robot).save();
     }
 }

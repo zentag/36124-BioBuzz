@@ -87,20 +87,29 @@ public class Vision {
   private static final int LEARNED_ID_TO_TAG_ID = 29;
 
   // TODO: measure these on the robot
-  private static final double TAG_CAM_HEIGHT_INCHES = 12;
+  private static final double TAG_CAM_HEIGHT_INCHES = 12.5;
   private static final double TAG_CAM_PITCH_DEGREES = 30; // how far the camera tilts up
-  private static final double TAG_CAM_HORIZONTAL_FOV_DEGREES = 60;
+  private static final double TAG_CAM_HORIZONTAL_FOV_DEGREES = 50;
   private static final int TAG_CAM_SCREEN_WIDTH = 320;
   private static final int TAG_CAM_SCREEN_HEIGHT = 240;
   private static final double TAG_SIZE_INCHES = 3.25;
 
   // a tipped HIVE is tilted about 30 degrees, which puts the raised CELL's tags about 49 inches
   // above the tiles and the lowered CELL's tags about 34 inches up
-  private static final double RAISED_CELL_MIN_HEIGHT_INCHES = 40;
+  private static final double RAISED_CELL_MIN_HEIGHT_INCHES = 49;
 
   // TODO: check on the field. the field is the same after a 180 degree turn, so if blue's far
   //  CELL is the one towards its flower then red's audience CELL is the one towards red's flower
   private static final boolean BLUE_FAR_CELL_IS_TOWARDS_FLOWER = true;
+
+  // everything the tag cam sees right now, before any filtering. for debugging
+  public HuskyLens.Block[] getTagBlocks() {
+    return tagCam.blocks();
+  }
+
+  public static int learnedIdToTagId(int learnedId) {
+    return learnedId + LEARNED_ID_TO_TAG_ID;
+  }
 
   public Optional<Robot.HiveTippedUp> getHiveDirection() {
     int farFirstTag = robotSide == Robot.RobotSide.RED ? RED_FAR_FIRST_TAG : BLUE_FAR_FIRST_TAG;

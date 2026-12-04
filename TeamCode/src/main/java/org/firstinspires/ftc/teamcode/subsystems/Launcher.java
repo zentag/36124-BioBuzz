@@ -59,6 +59,10 @@ public class Launcher {
         windmillServo.setDirection(DcMotorSimple.Direction.REVERSE);
     }
 
+    public boolean isShooting() {
+        return launcher.getPower() != 0;
+    }
+
     void launch() {
         /*
          * Calling gamepad1.right_bumper returns a boolean which will be true if the bumper is

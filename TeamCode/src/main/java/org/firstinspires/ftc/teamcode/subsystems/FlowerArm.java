@@ -39,6 +39,16 @@ public class FlowerArm {
 
     public double deployedPos = 0.46;
 
+    // where the arm was last sent, or null if it hasn't been sent anywhere yet
+    public Double getKnownPosition() {
+        return Double.isNaN(lastPosition) ? null : lastPosition;
+    }
+
+    // for teleop: auto already moved the arm here, so the first move can be timed from it
+    public void setKnownPosition(double position) {
+        lastPosition = position;
+    }
+
     public Command setState(State state) {
         return Command.build().setStart(() -> {
             double position = 0;

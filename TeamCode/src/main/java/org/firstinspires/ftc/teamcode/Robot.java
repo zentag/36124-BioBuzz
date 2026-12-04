@@ -10,6 +10,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import java.util.OptionalDouble;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
@@ -59,7 +60,7 @@ public class Robot {
      * step.
      */
     field = new Field(robotSide);
-    drivetrain = new Drivetrain(hardwareMap, telemetry, field);
+    drivetrain = new Drivetrain(hardwareMap, telemetry, field, robotSide);
     intake = new Intake(hardwareMap, telemetry);
     launcher = new Launcher(hardwareMap, telemetry, intake);
     flowerArm = new FlowerArm(hardwareMap);
@@ -72,10 +73,34 @@ public class Robot {
     telemetry.addData("Status", "Initialized");
   }
 
+  public RobotSide getSide() {
+    return robotSide;
+  }
+
+  // TODO: check both against this season's game manual
+  public static final double TELEOP_SECONDS = 120;
+  public static final double ENDGAME_SECONDS = 30;
+
+  // counts from start(). auto ends long before endgame time, so only teleop ever reaches it
+  private final ElapsedTime matchTimer = new ElapsedTime();
+
+  public void start() {
+    matchTimer.reset();
+    lights.start();
+  }
+
+  public boolean isEndgame() {
+    return matchTimer.seconds() >= TELEOP_SECONDS - ENDGAME_SECONDS;
+  }
+
+  public void end() {
+    lights.end();
+  }
+
   public void loop() {
     drivetrain.update();
     if (intake.shouldCountPollen) intake.checkForPollen();
-    lights.update(intake.pollenInRobot > 3);
+    lights.update(intake.pollenInRobot > 3, launcher.isShooting(), isEndgame());
     // TODO: use apriltags!
   }
 
