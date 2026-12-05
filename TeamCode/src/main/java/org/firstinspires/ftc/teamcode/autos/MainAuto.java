@@ -219,33 +219,6 @@ public class MainAuto extends OpMode {
     // shooting spots the robot backs this far off the wall and checks again
     public static final double TAG_CHECK_BACKOFF_INCHES = 8;
 
-    // periodic tag cam checks while auto runs: one quick (cached, non-blocking) read every
-    // PERIODIC_TAG_CHECK_MS. placeToShoot only changes after PERIODIC_TAG_AGREE readings in a row
-    // agree, since single readings from odd angles while driving can be wrong
-    public static final double PERIODIC_TAG_CHECK_MS = 1000;
-    public static final int PERIODIC_TAG_AGREE = 3;
-    private final ElapsedTime periodicTagTimer = new ElapsedTime();
-    private Robot.HiveTippedUp periodicLastReading = null;
-    private int periodicAgreeCount = 0;
-
-    private void periodicTagCheck() {
-        if (periodicTagTimer.milliseconds() < PERIODIC_TAG_CHECK_MS) return;
-        periodicTagTimer.reset();
-
-        Optional<Robot.HiveTippedUp> reading = robot.vision.getHiveDirection();
-        // no tags in view usually just means the robot is facing somewhere else, so ignore it
-        if (!reading.isPresent()) return;
-
-        if (reading.get() == periodicLastReading) {
-            periodicAgreeCount++;
-        } else {
-            periodicLastReading = reading.get();
-            periodicAgreeCount = 1;
-        }
-        if (periodicAgreeCount >= PERIODIC_TAG_AGREE) robot.placeToShoot = periodicLastReading;
-        telemetry.addData("periodic tag check", "%s x%d", periodicLastReading, periodicAgreeCount);
-    }
-
     // the spot TAG_CHECK_BACKOFF_INCHES straight back from where the robot faces, which moves it
     // away from the wall at either shooting spot, on either alliance
     private Pose backedOff(Pose shootingLocation) {
@@ -377,7 +350,6 @@ public class MainAuto extends OpMode {
     public void loop() {
         Scheduler.execute();
         robot.loop();
-        periodicTagCheck();
         robot.vision.reportTagTelemetry();
     }
 

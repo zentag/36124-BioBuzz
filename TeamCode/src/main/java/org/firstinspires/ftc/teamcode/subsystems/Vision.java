@@ -235,6 +235,35 @@ public class Vision {
     return getHiveDirection(false);
   }
 
+  // periodic tag cam checks: one quick (cached, non-blocking) read every PERIODIC_TAG_CHECK_MS.
+  // a direction is only reported once PERIODIC_TAG_AGREE readings in a row agree, since single
+  // readings from odd angles while driving can be wrong
+  public static final double PERIODIC_TAG_CHECK_MS = 1000;
+  public static final int PERIODIC_TAG_AGREE = 3;
+  private final ElapsedTime periodicTagTimer = new ElapsedTime();
+  private Robot.HiveTippedUp periodicLastReading = null;
+  private int periodicAgreeCount = 0;
+
+  // call every loop. returns the HIVE direction once enough readings in a row agree, otherwise empty
+  public Optional<Robot.HiveTippedUp> periodicTagCheck() {
+    if (periodicTagTimer.milliseconds() < PERIODIC_TAG_CHECK_MS) return Optional.empty();
+    periodicTagTimer.reset();
+
+    Optional<Robot.HiveTippedUp> reading = getHiveDirection();
+    // no tags in view usually just means the robot is facing somewhere else, so ignore it
+    if (!reading.isPresent()) return Optional.empty();
+
+    if (reading.get() == periodicLastReading) {
+      periodicAgreeCount++;
+    } else {
+      periodicLastReading = reading.get();
+      periodicAgreeCount = 1;
+    }
+    telemetry.addData("periodic tag check", "%s x%d", periodicLastReading, periodicAgreeCount);
+    if (periodicAgreeCount >= PERIODIC_TAG_AGREE) return Optional.of(periodicLastReading);
+    return Optional.empty();
+  }
+
   // fresh: skip the cache and read the camera now
   private Optional<Robot.HiveTippedUp> getHiveDirection(boolean fresh) {
     int farFirstTag = robotSide == Robot.RobotSide.RED ? RED_FAR_FIRST_TAG : BLUE_FAR_FIRST_TAG;
