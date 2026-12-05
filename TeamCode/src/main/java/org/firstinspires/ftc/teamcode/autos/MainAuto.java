@@ -86,15 +86,18 @@ public class MainAuto extends OpMode {
         shootingNearFlower = p.of(82, 8, 270);
         shootingOppositeFlower = p.of(84, 133.5, 90);
 
+        // every auto may use every intake location. intakePollen goes to whichever unused one is
+        // closest, so it follows wherever the robot ends up shooting from
+        availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
+        availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
+        availableIntakeLocations.add(IntakeLocation.GARDEN);
+
         switch (startPosition) {
             case NEAR_FLOWER:
-                availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
                 startPose = shootingNearFlower;
                 park = p.of(131, 26, 0);
                 break;
             case OPPOSITE_FLOWER:
-                availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
-                availableIntakeLocations.add(IntakeLocation.GARDEN);
                 startPose = shootingOppositeFlower;
                 park = p.of(131, 46, 0);
                 break;
@@ -134,17 +137,16 @@ public class MainAuto extends OpMode {
         Pose atFlower = approach.plus(new Pose(moveX, moveY, 0));
         return sequential(
                 robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
-                // deadline, not parallel: parallel waits for every command to finish, and the intake
-                // command never finishes on its own, so the auto got stuck here. deadline ends when
-                // the drive in / wait / drive out finishes and stops the intake then
-                deadline(
-                        sequential(robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
-                                waitMs(2000),
-                                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
-                                robot.flowerArm.setState(FlowerArm.State.STOWED)
+                race(
+                        sequential(
+                                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
+                                waitMs(2000)
                         ),
-                        robot.intake.intakeCommand(() -> 1)
-                )
+                        robot.intake.intakeCommand(() -> 1),
+                        waitMs(3000)
+                ),
+                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
+                robot.flowerArm.setState(FlowerArm.State.STOWED)
         );
     }
 
@@ -199,14 +201,84 @@ public class MainAuto extends OpMode {
         shouldShoot = true;
         return sequential(
                 robot.drivetrain.driveToPoint(bestTarget),
-                actionOnceAtLocation
+                actionOnceAtLocation,
+                instant(() -> {
+                    if (robot.vision.isHopperEmpty()) shouldShoot = false;
+                })
         );
     }
 
     // allowSwitch: whether this shot may drive to the other shooting spot if the HIVE seems to have
     // tipped. the switched-to shot passes false, so if neither spot can see the tags the robot
     // shoots at the second one instead of driving back and forth all auto
+    // the HIVE always starts tipped towards our flower, so the first shot ignores the tag cam:
+    // it shoots at the near-flower spot without checking, and the periodic checks wait until after it
+    private boolean firstShotDone = false;
+
+    // the tags are hard to read with the robot right against the wall, so before switching
+    // shooting spots the robot backs this far off the wall and checks again
+    public static final double TAG_CHECK_BACKOFF_INCHES = 8;
+
+    // periodic tag cam checks while auto runs: one quick (cached, non-blocking) read every
+    // PERIODIC_TAG_CHECK_MS. placeToShoot only changes after PERIODIC_TAG_AGREE readings in a row
+    // agree, since single readings from odd angles while driving can be wrong
+    public static final double PERIODIC_TAG_CHECK_MS = 1000;
+    public static final int PERIODIC_TAG_AGREE = 3;
+    private final ElapsedTime periodicTagTimer = new ElapsedTime();
+    private Robot.HiveTippedUp periodicLastReading = null;
+    private int periodicAgreeCount = 0;
+
+    private void periodicTagCheck() {
+        if (periodicTagTimer.milliseconds() < PERIODIC_TAG_CHECK_MS) return;
+        periodicTagTimer.reset();
+
+        Optional<Robot.HiveTippedUp> reading = robot.vision.getHiveDirection();
+        // no tags in view usually just means the robot is facing somewhere else, so ignore it
+        if (!reading.isPresent()) return;
+
+        if (reading.get() == periodicLastReading) {
+            periodicAgreeCount++;
+        } else {
+            periodicLastReading = reading.get();
+            periodicAgreeCount = 1;
+        }
+        if (periodicAgreeCount >= PERIODIC_TAG_AGREE) robot.placeToShoot = periodicLastReading;
+        telemetry.addData("periodic tag check", "%s x%d", periodicLastReading, periodicAgreeCount);
+    }
+
+    // the spot TAG_CHECK_BACKOFF_INCHES straight back from where the robot faces, which moves it
+    // away from the wall at either shooting spot, on either alliance
+    private Pose backedOff(Pose shootingLocation) {
+        double h = shootingLocation.heading();
+        return new Pose(
+                shootingLocation.x() - Math.cos(h) * TAG_CHECK_BACKOFF_INCHES,
+                shootingLocation.y() - Math.sin(h) * TAG_CHECK_BACKOFF_INCHES,
+                h);
+    }
+
+    // shoot, then check the HIVE again to decide where the next shot goes
+    private Command shootAndCheckHive() {
+        return sequential(
+                robot.launcher.launchCommand(),
+                instant(() -> {
+                    firstShotDone = true;
+                    Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
+                    if (result.isPresent()) {
+                        robot.placeToShoot = result.get();
+                    } else {
+                        changePlaceToShoot();
+                    }
+                }));
+    }
+
     public Command autoShoot(boolean allowSwitch) {
+        if (robot.vision.isHopperEmpty()) {
+            shouldShoot = false;
+            return instant(() -> {
+            });
+        }
+        // the first shot never switches spots because of the tag cam
+        boolean mayUseTagCam = allowSwitch && firstShotDone;
         Pose shootingLocation;
         switch (robot.placeToShoot) {
             case TOWARDS_FLOWER:
@@ -220,23 +292,24 @@ public class MainAuto extends OpMode {
                 break;
         }
         shouldShoot = false;
+        Pose checkPose = backedOff(shootingLocation);
         return sequential(
                 conditional(() -> isAt(shootingLocation), instant(() -> {
                 }), robot.drivetrain.driveToPoint(shootingLocation)),
-                conditional(() -> allowSwitch && hiveChangedDirections(),
-                        goToOtherShootLocation(),
-                        // the after-shot check is only on this branch: the switched-to shot runs
-                        // its own, and running both flipped placeToShoot twice per shot
+                conditional(() -> mayUseTagCam && hiveChangedDirections(),
+                        // looks like the HIVE tipped, but readings against the wall are unreliable:
+                        // back off the wall and check again before driving across the field
                         sequential(
-                                robot.launcher.launchCommand(),
-                                instant(() -> {
-                                    Optional<Robot.HiveTippedUp> result = robot.vision.getConfirmedHiveDirection();
-                                    if (result.isPresent()) {
-                                        robot.placeToShoot = result.get();
-                                    } else {
-                                        changePlaceToShoot();
-                                    }
-                                })))
+                                robot.drivetrain.followPath(robot.drivetrain.straightPath(shootingLocation, checkPose)),
+                                conditional(this::hiveChangedDirections,
+                                        goToOtherShootLocation(),
+                                        // it hadn't tipped after all: go back and shoot here
+                                        sequential(
+                                                robot.drivetrain.followPath(robot.drivetrain.straightPath(checkPose, shootingLocation)),
+                                                shootAndCheckHive()))),
+                        // the after-shot check is only on the shooting branches: the switched-to
+                        // shot runs its own, and running both flipped placeToShoot twice per shot
+                        shootAndCheckHive())
         );
     }
 
@@ -275,12 +348,16 @@ public class MainAuto extends OpMode {
     }
 
     public Command autoPark() {
-        return robot.drivetrain.driveToPoint(park);
+        return sequential(
+                robot.flowerArm.setState(FlowerArm.State.STOWED),
+                robot.drivetrain.driveToPoint(park));
     }
 
     @Override
     public void start() {
         robot.start();
+        // the HIVE starts tipped towards our flower, so the first shot goes to the near-flower spot
+        robot.placeToShoot = Robot.HiveTippedUp.TOWARDS_FLOWER;
         shouldShoot = true;
         Command shootOrIntake = repeat(
                 conditional(() -> shouldShoot, lazy(() -> autoShoot(true)), lazy(this::intakePollen)),
@@ -300,6 +377,7 @@ public class MainAuto extends OpMode {
     public void loop() {
         Scheduler.execute();
         robot.loop();
+        periodicTagCheck();
         robot.vision.reportTagTelemetry();
     }
 
