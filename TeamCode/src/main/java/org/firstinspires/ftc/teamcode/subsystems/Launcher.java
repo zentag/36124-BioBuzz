@@ -33,8 +33,8 @@ public class Launcher {
      * in the launch() function to only run the windmill servo when the motor is spinning fast
      * enough to make a successful throw.
      */
-    public final int LAUNCHER_TARGET_VELOCITY = 1225;
-    public final int LAUNCHER_MIN_VELOCITY = 1175;
+    public final int LAUNCHER_TARGET_VELOCITY = 1210;
+    public final int LAUNCHER_MIN_VELOCITY = 1160;
 
     public Launcher(HardwareMap hardwareMap, Telemetry telemetry, Intake intake, Vision vision) {
         this.telemetry = telemetry;
