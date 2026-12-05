@@ -18,8 +18,8 @@ public class LimelightTagCamera implements TagCamera {
   private static final int PIPELINE = 0;
 
   // TODO: measure these on the robot
-  private static final double CAM_HEIGHT_INCHES = 12.5; // lens above the tiles
-  private static final double CAM_PITCH_DEGREES = 30; // how far the camera tilts up
+  private static final double CAM_HEIGHT_INCHES = 13; // lens above the tiles
+  private static final double CAM_PITCH_DEGREES = 35; // how far the camera tilts up
 
   // the Limelight is polled in the background, so getLatestResult() is cheap and always the
   // newest frame it has. a result older than this means the camera stopped sending, so ignore it
