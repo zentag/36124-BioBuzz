@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.qualcomm.hardware.dfrobot.HuskyLens;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -13,19 +14,22 @@ public class Vision {
   // looked up in the hardware map and nothing tries to use it
   public static final boolean INTAKE_CAM_ENABLED = false;
 
+  // which camera reads the HIVE's AprilTags. false goes back to the HuskyLens on "tag_cam"
+  public static final boolean USE_LIMELIGHT = true;
+
   private final Telemetry telemetry;
   private final Drivetrain drivetrain;
   private final Robot.RobotSide robotSide;
   private final HuskyLens intakeCam;
-  private final HuskyLens tagCam;
+  private final TagCamera tagCam;
   private final HuskyLens hopperCam;
 
   // each camera read is a slow I2C call, and the HuskyLens only makes a new frame about every
   // 33 ms anyway. calls closer together than this get the last result instead of a new read
   public static final long CACHE_MS = 50;
 
-  // the latest read from one camera and when it happened
-  private static class CachedBlocks {
+  // the latest read from one HuskyLens and when it happened
+  static class CachedBlocks {
     private final HuskyLens camera;
     private final ElapsedTime age = new ElapsedTime();
     private HuskyLens.Block[] blocks = null;
@@ -45,7 +49,6 @@ public class Vision {
   }
 
   private final CachedBlocks intakeBlocks;
-  private final CachedBlocks tagBlocks;
 
   private boolean cachedHopperEmpty = false;
   private boolean hopperChecked = false;
@@ -66,11 +69,12 @@ public class Vision {
     this.drivetrain = drivetrain;
     this.robotSide = robotSide;
     intakeCam = INTAKE_CAM_ENABLED ? hardwareMap.get(HuskyLens.class, "intake_cam") : null;
-    tagCam = hardwareMap.get(HuskyLens.class, "tag_cam");
+    tagCam =
+        USE_LIMELIGHT
+            ? new LimelightTagCamera(hardwareMap, "limelight")
+            : new HuskyLensTagCamera(hardwareMap, "tag_cam");
     hopperCam = hardwareMap.get(HuskyLens.class, "hopper_cam");
-    tagCam.selectAlgorithm(HuskyLens.Algorithm.TAG_RECOGNITION);
     intakeBlocks = INTAKE_CAM_ENABLED ? new CachedBlocks(intakeCam) : null;
-    tagBlocks = new CachedBlocks(tagCam);
   }
 
   public OptionalDouble getBiggestPollenDirection() {
@@ -137,18 +141,6 @@ public class Vision {
   private static final int BLUE_AUDIENCE_FIRST_TAG = 38; // 38-41
   private static final int BLUE_FAR_FIRST_TAG = 42; // 42-45
 
-  // the HuskyLens reports the order a tag was learned in, not its real AprilTag ID.
-  // learn tags 30 to 45 in order so that learned ID 1 is tag 30, ID 2 is tag 31 and so on
-  private static final int LEARNED_ID_TO_TAG_ID = 29;
-
-  // TODO: measure these on the robot
-  private static final double TAG_CAM_HEIGHT_INCHES = 12.5;
-  private static final double TAG_CAM_PITCH_DEGREES = 30; // how far the camera tilts up
-  private static final double TAG_CAM_HORIZONTAL_FOV_DEGREES = 50;
-  private static final int TAG_CAM_SCREEN_WIDTH = 320;
-  private static final int TAG_CAM_SCREEN_HEIGHT = 240;
-  private static final double TAG_SIZE_INCHES = 3.25;
-
   // a tipped HIVE is tilted about 30 degrees, which puts the raised CELL's tags about 49 inches
   // above the tiles and the lowered CELL's tags about 34 inches up
   private static final double RAISED_CELL_MIN_HEIGHT_INCHES = 49;
@@ -158,12 +150,12 @@ public class Vision {
   private static final boolean BLUE_FAR_CELL_IS_TOWARDS_FLOWER = false;
 
   // everything the tag cam sees right now, before any filtering. for debugging
-  public HuskyLens.Block[] getTagBlocks() {
-    return tagBlocks.get(false);
+  public List<TagCamera.Sighting> getTagSightings() {
+    return tagCam.getTags(false);
   }
 
-  public static int learnedIdToTagId(int learnedId) {
-    return learnedId + LEARNED_ID_TO_TAG_ID;
+  public String tagCamName() {
+    return tagCam.name();
   }
 
   // how many times getConfirmedHiveDirection reads the camera, and how far apart. the HuskyLens
@@ -271,41 +263,26 @@ public class Vision {
         robotSide == Robot.RobotSide.RED ? RED_AUDIENCE_FIRST_TAG : BLUE_AUDIENCE_FIRST_TAG;
 
     // the HIVE is rigid, so one tag is enough to tell which way it's tipped.
-    // use the biggest of our HIVE's tags since it's the closest and gives the best distance
-    HuskyLens.Block bestBlock = null;
+    // use the closest of our HIVE's tags since it gives the best height
+    TagCamera.Sighting best = null;
     boolean bestIsFarCell = false;
-    HuskyLens.Block[] blocks = tagBlocks.get(fresh);
-    lastTagsSeen = blocks.length;
+    List<TagCamera.Sighting> sightings = tagCam.getTags(fresh);
+    lastTagsSeen = sightings.size();
     lastOurTagsSeen = 0;
-    for (HuskyLens.Block block : blocks) {
-      int tagId = block.id + LEARNED_ID_TO_TAG_ID;
+    for (TagCamera.Sighting sighting : sightings) {
+      int tagId = sighting.tagId;
       boolean isFarCell = tagId >= farFirstTag && tagId < farFirstTag + 4;
       boolean isAudienceCell = tagId >= audienceFirstTag && tagId < audienceFirstTag + 4;
       if (!isFarCell && !isAudienceCell) continue;
       lastOurTagsSeen++;
-      if (bestBlock == null || block.width > bestBlock.width) {
-        bestBlock = block;
+      if (best == null || sighting.distanceInches < best.distanceInches) {
+        best = sighting;
         bestIsFarCell = isFarCell;
       }
     }
-    if (bestBlock == null) return Optional.empty();
+    if (best == null) return Optional.empty();
 
-    // the camera's focal length in pixels, from its field of view
-    double focalLengthPixels =
-        (TAG_CAM_SCREEN_WIDTH / 2.0)
-            / Math.tan(Math.toRadians(TAG_CAM_HORIZONTAL_FOV_DEGREES / 2));
-
-    // the tag is a known size, so how big it looks tells us how far away it is
-    double distanceInches = TAG_SIZE_INCHES * focalLengthPixels / bestBlock.width;
-
-    // angle up to the tag: the camera's tilt plus how far above the middle of the image it is.
-    // screen y counts down from the top, so a smaller y is higher up
-    int pixelsAboveCenter = (TAG_CAM_SCREEN_HEIGHT / 2) - bestBlock.y;
-    double angleUpRadians =
-        Math.toRadians(TAG_CAM_PITCH_DEGREES) + Math.atan(pixelsAboveCenter / focalLengthPixels);
-    double tagHeightInches = TAG_CAM_HEIGHT_INCHES + distanceInches * Math.sin(angleUpRadians);
-
-    boolean cellIsRaised = tagHeightInches > RAISED_CELL_MIN_HEIGHT_INCHES;
+    boolean cellIsRaised = best.heightInches > RAISED_CELL_MIN_HEIGHT_INCHES;
     // if we're looking at a lowered CELL, the CELL on the other end is the raised one
     boolean farCellIsRaised = bestIsFarCell == cellIsRaised;
 
@@ -316,10 +293,9 @@ public class Vision {
             ? Robot.HiveTippedUp.TOWARDS_FLOWER
             : Robot.HiveTippedUp.AWAY_FROM_FLOWER;
 
-    telemetry.addData("hive tag", bestBlock.id + LEARNED_ID_TO_TAG_ID);
-    telemetry.addData("hive tag width px", bestBlock.width);
-    telemetry.addData("hive tag distance", distanceInches);
-    telemetry.addData("hive tag height", tagHeightInches);
+    telemetry.addData("hive tag", best.tagId);
+    telemetry.addData("hive tag distance", best.distanceInches);
+    telemetry.addData("hive tag height", best.heightInches);
     telemetry.addData("hive tipped up", direction);
     return Optional.of(direction);
   }
