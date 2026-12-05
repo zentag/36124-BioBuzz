@@ -24,9 +24,12 @@
 package org.firstinspires.ftc.teamcode.teleops;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.groups.Groups.sequential;
 
+import com.pedropathing.api.PoseFactory;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
@@ -54,6 +57,11 @@ public class MainTeleop extends OpMode {
 
     public Robot robot;
     public Robot.RobotSide robotSide = Robot.RobotSide.BLUE;
+    private PoseFactory p = PoseFactory.degrees();
+
+
+    private Pose shootingNearFlower;
+    private Pose shootingOppositeFlower;
 
     // Create a variable to set to the intake.
     double intakePower = 0;
@@ -93,6 +101,11 @@ public class MainTeleop extends OpMode {
             robot.drivetrain.resetHeading();
             telemetry.addData("start pose", "no recent auto, facing away from drivers");
         }
+
+        if (robotSide == Robot.RobotSide.RED) p = p.mirrorAroundPoint(70.75, 70.75);
+        shootingNearFlower = p.of(82, 8, 270);
+        shootingOppositeFlower = p.of(84, 133.5, 90);
+
     }
 
     /*
@@ -151,6 +164,20 @@ public class MainTeleop extends OpMode {
 
         if (gamepad1.crossWasPressed()) {
             robot.intake.pollenInRobot -= 1;
+        }
+
+        if(gamepad1.triangleWasPressed()){
+            Pose current = robot.drivetrain.getPose();
+            Pose target;
+            if(current.distance(shootingNearFlower) < current.distance(shootingOppositeFlower)){
+                target = shootingNearFlower;
+            } else {
+                target = shootingOppositeFlower;
+            }
+            schedule(sequential(
+                    robot.drivetrain.driveToPoint(target),
+                    robot.launcher.launchCommand()
+            ).until(() -> gamepad1.left_stick_x > 0.3 || gamepad1.left_stick_y > 0.3));
         }
 
         if (gamepad1.dpadDownWasPressed()) {
