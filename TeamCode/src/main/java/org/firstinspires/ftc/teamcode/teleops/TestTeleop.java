@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.teleops;
 
+import static com.pedropathing.ivy.Scheduler.schedule;
+
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 @TeleOp(name="TESTING Teleop - BLUE",group="StarterBot")
@@ -20,6 +22,9 @@ public class TestTeleop extends MainTeleop{
         }
         if(gamepad1.dpadLeftWasPressed()){
             robot.flowerArm.deployedPos -= .01;
+        }
+        if (gamepad1.circleWasPressed()) {
+            schedule(robot.intakeOnePollen());
         }
 
 

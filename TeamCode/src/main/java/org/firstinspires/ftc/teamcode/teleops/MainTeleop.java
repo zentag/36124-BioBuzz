@@ -149,10 +149,6 @@ public class MainTeleop extends OpMode {
             // release was never checked, so the next launch saw it right away and stopped
             schedule(robot.launcher.launchCommand().until(() -> !gamepad1.right_bumper));
 
-        if (gamepad1.circleWasPressed()) {
-            schedule(robot.intakeOnePollen());
-        }
-
         if (gamepad1.crossWasPressed()) {
             robot.intake.pollenInRobot -= 1;
         }
