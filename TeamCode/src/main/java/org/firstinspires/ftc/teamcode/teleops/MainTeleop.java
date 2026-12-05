@@ -144,7 +144,10 @@ public class MainTeleop extends OpMode {
          * to feed the elements into the launcher wheel.
          */
         if (gamepad1.rightBumperWasPressed())
-            schedule(robot.launcher.launchCommand().until(() -> gamepad1.rightBumperWasReleased()));
+            // !right_bumper (is it held right now), not rightBumperWasReleased(): "was released" stays
+            // true until someone checks it. if the last launch ended on its own (hopper empty), that
+            // release was never checked, so the next launch saw it right away and stopped
+            schedule(robot.launcher.launchCommand().until(() -> !gamepad1.right_bumper));
 
         if (gamepad1.circleWasPressed()) {
             schedule(robot.intakeOnePollen());

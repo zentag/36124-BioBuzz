@@ -31,9 +31,11 @@ public class Drivetrain {
 
     // the field heading blue's drivers are looking along from their station, in Pedro degrees.
     // pushing the stick forward drives this way. red's drivers stand on the opposite side, so
-    // theirs is turned 180. TODO: check on the field. drive forward: if the robot goes sideways
-    // or toward you, change this by 90 or 180
-    public static final double BLUE_DRIVER_FORWARD_DEGREES = 90;
+    // theirs is turned 180. was 90, a guess: after red near flower auto, stick left drove the robot
+    // away from the red drivers, which means it was 90 degrees off. 180 puts red at 0.
+    // to check: after an auto, stick forward should drive away from you. if it now drives toward
+    // you, change this by 180; if it goes sideways, change it by 90
+    public static final double BLUE_DRIVER_FORWARD_DEGREES = 180;
     private final double driverForwardHeading;
 
     public Drivetrain(HardwareMap hardwareMap, Telemetry telemetry, Field field, Robot.RobotSide robotSide) {
