@@ -86,15 +86,18 @@ public class MainAuto extends OpMode {
         shootingNearFlower = p.of(82, 8, 270);
         shootingOppositeFlower = p.of(84, 133.5, 90);
 
+        // every auto may use every intake location. intakePollen goes to whichever unused one is
+        // closest, so it follows wherever the robot ends up shooting from
+        availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
+        availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
+        availableIntakeLocations.add(IntakeLocation.GARDEN);
+
         switch (startPosition) {
             case NEAR_FLOWER:
-                availableIntakeLocations.add(IntakeLocation.HIVE_FLOWER);
                 startPose = shootingNearFlower;
                 park = p.of(131, 26, 0);
                 break;
             case OPPOSITE_FLOWER:
-                availableIntakeLocations.add(IntakeLocation.SIDE_FLOWER);
-                availableIntakeLocations.add(IntakeLocation.GARDEN);
                 startPose = shootingOppositeFlower;
                 park = p.of(131, 46, 0);
                 break;
@@ -134,17 +137,15 @@ public class MainAuto extends OpMode {
         Pose atFlower = approach.plus(new Pose(moveX, moveY, 0));
         return sequential(
                 robot.flowerArm.setState(FlowerArm.State.DEPLOYED),
-                // deadline, not parallel: parallel waits for every command to finish, and the intake
-                // command never finishes on its own, so the auto got stuck here. deadline ends when
-                // the drive in / wait / drive out finishes and stops the intake then
-                deadline(
+                race(
                         sequential(robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
                                 waitMs(2000),
-                                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
-                                robot.flowerArm.setState(FlowerArm.State.STOWED)
+                                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach))
                         ),
-                        robot.intake.intakeCommand(() -> 1)
-                )
+                        robot.intake.intakeCommand(() -> 1),
+                        waitMs(3000)
+                ),
+                robot.flowerArm.setState(FlowerArm.State.STOWED)
         );
     }
 
@@ -199,7 +200,10 @@ public class MainAuto extends OpMode {
         shouldShoot = true;
         return sequential(
                 robot.drivetrain.driveToPoint(bestTarget),
-                actionOnceAtLocation
+                actionOnceAtLocation,
+                instant(() -> {
+                    if(robot.vision.isHopperEmpty()) shouldShoot = false;
+                })
         );
     }
 
@@ -207,6 +211,10 @@ public class MainAuto extends OpMode {
     // tipped. the switched-to shot passes false, so if neither spot can see the tags the robot
     // shoots at the second one instead of driving back and forth all auto
     public Command autoShoot(boolean allowSwitch) {
+        if(robot.vision.isHopperEmpty()){
+            shouldShoot = false;
+            return instant(() -> {});
+        }
         Pose shootingLocation;
         switch (robot.placeToShoot) {
             case TOWARDS_FLOWER:
