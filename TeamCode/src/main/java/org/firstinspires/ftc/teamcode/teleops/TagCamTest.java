@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import java.util.List;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.TagCamera;
 
@@ -20,6 +21,11 @@ public class TagCamTest extends OpMode {
 
     @Override
     public void loop() {
+        showTagCam(robot, telemetry);
+    }
+
+    // the tag cam readout, shared with the testing teleops
+    public static void showTagCam(Robot robot, Telemetry telemetry) {
         // everything the camera sees, before the code picks out our HIVE's tags.
         // "unknown tag" means the camera sees a tag but can't tell which (an unlearned HuskyLens tag)
         List<TagCamera.Sighting> sightings = robot.vision.getTagSightings();

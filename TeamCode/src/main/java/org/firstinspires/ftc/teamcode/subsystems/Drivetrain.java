@@ -63,6 +63,8 @@ public class Drivetrain {
         follower.manual(0, 0, 0);
     }
 
+    public boolean holdPose = true;
+
     public void driveFieldCentric(double forward, double strafe, double omega) {
         // Pedro Pathing driving. the heading is measured from the drivers' forward direction
         // instead of the field's 0, so the stick matches what the drivers see from their station
@@ -71,7 +73,11 @@ public class Drivetrain {
                 follower.pose().heading() - driverForwardHeading
         );
 
-        ManualDrive.driveOrHold(follower, powers);
+        if (holdPose) {
+            ManualDrive.driveOrHold(follower, powers);
+        } else {
+            follower.manual(powers);
+        }
         Pose robotPose = follower.pose(); // returns a Pose object
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
@@ -85,7 +91,8 @@ public class Drivetrain {
                         .until(() -> field.isPathClear(straightPath(follower.pose(), target))),
                 lazy(() -> {
                     Path finalPath = straightPath(follower.pose(), target);
-                    if (!field.isPathClear(finalPath)) return instant(() -> {});
+                    if (!field.isPathClear(finalPath)) return instant(() -> {
+                    });
                     return follow(follower, finalPath);
                 })
         );
@@ -125,7 +132,8 @@ public class Drivetrain {
         }
 
         if (bestPath == null && nearestPoint != null) bestPath = straightPath(here, nearestPoint);
-        if (bestPath == null) return instant(() -> {});
+        if (bestPath == null) return instant(() -> {
+        });
         return follow(follower, bestPath);
     }
 
