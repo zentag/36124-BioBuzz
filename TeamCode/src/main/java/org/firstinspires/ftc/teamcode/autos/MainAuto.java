@@ -118,7 +118,7 @@ public class MainAuto extends OpMode {
 
     // approach is where driveToPoint leaves the robot, so the short move in starts from there
     private Command intakeFromFlower(Flower location, Pose approach) {
-        double DISTANCE_TO_FLOWER = 4;
+        double DISTANCE_TO_FLOWER = 8;
         double moveX = 0;
         double moveY = 0;
         switch (location) {
@@ -139,11 +139,14 @@ public class MainAuto extends OpMode {
         return sequential(
                 race(
                         sequential(
-                                robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
+                        robot.drivetrain.followPath(robot.drivetrain.straightPath(approach, atFlower)),
+                                waitMs(10000)
+                                ),
+                        sequential(
                                 waitMs(750),
                                 Command.build().setDone(() -> robot.intake.pollenInRobot == 0 && !robot.intake.intakeBlocked)
                         ),
-                        waitMs(3000)
+                        waitMs(2600)
                 ),
                 parallel(
                         robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
