@@ -163,14 +163,14 @@ public class Launcher {
     private Command unjamCommand() {
         return Command.build().setStart(() -> {
                     unjamTimer.reset();
-                    launcher.setVelocity(-UNJAM_VELOCITY);
+                    // launcher.setVelocity(-UNJAM_VELOCITY);
                     windmillServo.setPower(-1);
                     telemetry.addData("launcher", "unjamming");
                 }).setDone(() -> unjamTimer.milliseconds() >= UNJAM_MS)
                 .setEnd((c) -> {
                     jammed = false;
                     windmillServo.setPower(0);
-                    launcher.setVelocity(0);
+                    // launcher.setVelocity(0);
                 })
                 .requiring(this, intake);
     }

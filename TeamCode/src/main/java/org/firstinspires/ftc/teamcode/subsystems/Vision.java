@@ -142,8 +142,11 @@ public class Vision {
   private static final int BLUE_FAR_FIRST_TAG = 42; // 42-45
 
   // a tipped HIVE is tilted about 30 degrees, which puts the raised CELL's tags about 49 inches
-  // above the tiles and the lowered CELL's tags about 34 inches up
-  private static final double RAISED_CELL_MIN_HEIGHT_INCHES = 49;
+  // above the tiles and the lowered CELL's tags about 34 inches up. the line between them sits
+  // halfway, so a reading a few inches off either way still lands on the right side. it was 49,
+  // the raised height itself, so any raised tag reading slightly low counted as lowered and
+  // flipped the answer (usually to AWAY_FROM_FLOWER). tune from "hive tag height" telemetry
+  private static final double RAISED_CELL_MIN_HEIGHT_INCHES = 41.5;
 
   // TODO: check on the field. the field is the same after a 180 degree turn, so if blue's far
   //  CELL is the one towards its flower then red's audience CELL is the one towards red's flower
@@ -230,7 +233,7 @@ public class Vision {
   // periodic tag cam checks: one quick (cached, non-blocking) read every PERIODIC_TAG_CHECK_MS.
   // a direction is only reported once PERIODIC_TAG_AGREE readings in a row agree, since single
   // readings from odd angles while driving can be wrong
-  public static final double PERIODIC_TAG_CHECK_MS = 1000;
+  public static final double PERIODIC_TAG_CHECK_MS = 500;
   public static final int PERIODIC_TAG_AGREE = 3;
   private final ElapsedTime periodicTagTimer = new ElapsedTime();
   private Robot.HiveTippedUp periodicLastReading = null;

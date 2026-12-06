@@ -26,7 +26,7 @@ public class Intake {
     public boolean shouldCountPollen = true;
     public int pollenInRobot = 0;
 
-    private boolean intakeBlocked = false;
+    public boolean intakeBlocked = false;
     private int peakPollen = 0;
     private final ElapsedTime clearTimer = new ElapsedTime();
 
@@ -93,13 +93,22 @@ public class Intake {
                 .requiring(this);
     }
 
-    public Command intakeCommand(DoubleSupplier intakePower) {
+    public Command intakeCommand() {
         return Command.build().setExecute(() -> {
-                    motor.setPower(intakePower.getAsDouble());
+                    motor.setPower(1);
                 }).setEnd((c) -> {
                     motor.setPower(0);
                 }).requiring(this)
                 .setInterruptedBehavior(InterruptedBehavior.SUSPEND)
                 .setPriority(5);
+    }
+    public Command outtakeCommand() {
+        return Command.build().setExecute(() -> {
+                    motor.setPower(-1);
+                }).setEnd((c) -> {
+                    motor.setPower(0);
+                }).requiring(this)
+                .setInterruptedBehavior(InterruptedBehavior.SUSPEND)
+                .setPriority(6);
     }
 }

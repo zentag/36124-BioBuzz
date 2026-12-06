@@ -104,9 +104,9 @@ public class Drivetrain {
         Pose nearestPoint = null;
         double nearestDistance = Double.MAX_VALUE;
 
-        for (Pose safePoint : field.safePoints) {
-            // turn toward the destination's heading on the way, instead of the safe point's own heading
-            Pose point = safePoint.withHeading(target.heading());
+        for (Pose point : field.safePoints) {
+            // drive to the safe point at its own heading: 0 as written in Field, which is 180 on
+            // red since the whole field is turned around for red
             double fromRobot = Math.hypot(point.x() - here.x(), point.y() - here.y());
             if (fromRobot < 3) continue;
 

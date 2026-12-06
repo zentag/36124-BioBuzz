@@ -63,9 +63,6 @@ public class MainTeleop extends OpMode {
     private Pose shootingNearFlower;
     private Pose shootingOppositeFlower;
 
-    // Create a variable to set to the intake.
-    double intakePower = 0;
-
     /*
      * Code to run ONCE when the driver hits INIT
      */
@@ -125,7 +122,7 @@ public class MainTeleop extends OpMode {
         schedule(robot.drivetrain.driveFieldCentricCommand(() -> -gamepad1.left_stick_y,
                 () -> -gamepad1.left_stick_x,
                 () -> -gamepad1.right_stick_x));
-        schedule(robot.intake.intakeCommand(() -> intakePower));
+        schedule(robot.intake.intakeCommand());
         schedule(robot.flowerArm.setState(FlowerArm.State.STOWED));
     }
 
@@ -137,21 +134,11 @@ public class MainTeleop extends OpMode {
         Scheduler.execute();
         robot.loop();
         if (gamepad1.options) robot.drivetrain.resetHeading();
-
-        /*
-         * Set the intake power variable to equal the right trigger, minus the left trigger.
-         * Each trigger outputs a signal from 0-1, with 0 as fully released, and 1 fully depressed.
-         * This gives us proportional control of the intake speed. The speed increases as we pull
-         * the right trigger further. It's occasionally helpful to be able to reverse the intake,
-         * so we also factor in the left trigger. If the left trigger is fully depressed,
-         * the intakePower variable will be -1. If the right trigger is fully depressed, the variable
-         * will be 1. If the driver pulls both triggers, the intake will remain off.
-         * We use this technique (creating a variable, and setting it to our control inputs) to
-         * allow us to avoid setting the same motors/servos power more than once per loop. That can
-         * create erratic behavior.
-         */
-        intakePower = gamepad1.right_trigger - gamepad1.left_trigger;
-
+        if(gamepad1.leftTriggerWasPressed()){
+            // checks whether the trigger is held right now, not leftTriggerWasReleased(): a release
+            // that was never checked would stop the next outtake on its first loop
+            schedule(robot.intake.outtakeCommand().until(() -> gamepad1.left_trigger < 0.5));
+        }
         /*
          * The launch() function handles setting motor velocity, and running the windmill servo
          * to feed the elements into the launcher wheel.
