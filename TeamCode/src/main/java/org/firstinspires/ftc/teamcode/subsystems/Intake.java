@@ -74,7 +74,7 @@ public class Intake {
             intakeBlocked = true;
             peakPollen = Math.max(peakPollen, rawPollen);
             clearTimer.reset();
-        } else if (intakeBlocked && clearTimer.milliseconds() > 150) {
+        } else if (intakeBlocked && clearTimer.milliseconds() > 100) {
             // pass is over: count it once, using the most we saw during it
             pollenInRobot += peakPollen;
             intakeBlocked = false;
