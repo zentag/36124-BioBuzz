@@ -118,7 +118,7 @@ public class MainAuto extends OpMode {
 
     // approach is where driveToPoint leaves the robot, so the short move in starts from there
     private Command intakeFromFlower(Flower location, Pose approach) {
-        double DISTANCE_TO_FLOWER = 8;
+        double DISTANCE_TO_FLOWER = 4;
         double moveX = 0;
         double moveY = 0;
         switch (location) {
@@ -145,7 +145,14 @@ public class MainAuto extends OpMode {
                         ),
                         waitMs(3000)
                 ),
-                robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
+                parallel(
+                        robot.drivetrain.followPath(robot.drivetrain.straightPath(atFlower, approach)),
+                        conditional(() -> location == Flower.HIVE && !robot.vision.getConfirmedHiveDirection().isPresent(),
+                                instant(() -> robot.placeToShoot = Robot.HiveTippedUp.AWAY_FROM_FLOWER),
+                                instant(() -> {
+                                })
+                        )
+                ),
                 robot.flowerArm.setState(FlowerArm.State.STOWED)
         );
     }
