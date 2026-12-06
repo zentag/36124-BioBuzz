@@ -337,6 +337,8 @@ public class MainAuto extends OpMode {
     public void loop() {
         Scheduler.execute();
         robot.loop();
+        // only auto reads the tag cam. teleop never does
+        robot.vision.periodicTagCheck().ifPresent(direction -> robot.placeToShoot = direction);
         robot.vision.reportTagTelemetry();
     }
 

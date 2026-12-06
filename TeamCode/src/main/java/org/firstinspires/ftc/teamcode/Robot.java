@@ -102,7 +102,6 @@ public class Robot {
     public void loop() {
         drivetrain.update();
         if (intake.shouldCountPollen) intake.checkForPollen();
-        vision.periodicTagCheck().ifPresent(direction -> placeToShoot = direction);
         lights.update(intake.pollenInRobot > 3, launcher.isShooting(), isEndgame());
         telemetry.addData("pollen count: ", intake.pollenInRobot);
         telemetry.addData("hive tipped: ", placeToShoot);
